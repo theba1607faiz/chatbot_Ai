@@ -1,0 +1,635 @@
+[
+  {
+    "feedback_id": "56ce4be6-8ede-4491-baec-9f3235041f1a",
+    "query": "Give me all users with their departments",
+    "query_normalized": "give me all users with their departments",
+    "sql": "SELECT u.id AS user_id,\n       u.document->>'firstName' AS first_name,\n       u.document->>'lastName' AS last_name,\n       d.id AS department_id,\n       d.document->>'departmentName' AS department_name\nFROM public.users u\nJOIN public.departments d ON u.document->>'departmentId' = d.id",
+    "sql_signature": "832c43649f54e2dea490173cf2102823a026b1e3e255192f54fe02aae1802306",
+    "schema_context": {
+      "detected_entities": [
+        "departments",
+        "users"
+      ],
+      "requested_attributes": [
+        "departments",
+        "users"
+      ],
+      "required_concepts": [
+        "departments",
+        "users"
+      ]
+    },
+    "dedup_key": "85f176a7613b15fa5338ee5e613e092232d4347c9cb7e8346da1906f9047d38c",
+    "reason": "no_data_found",
+    "detail": "I could not find matching data for that request.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:25:19.926180+00:00",
+    "last_seen_at": "2026-05-05T09:30:22.072575+00:00",
+    "occurrence_count": 2
+  },
+  {
+    "feedback_id": "49936332-c194-4062-a905-db0efe344298",
+    "query": "Give me all deals with categories",
+    "query_normalized": "give me all deals with categories",
+    "sql": "SELECT \n    d.id,\n    d.document->>'name' AS deal_name,\n    c.document->>'categoryName' AS category_name,\n    (d.document->>'grand_total_in_usd')::numeric AS amount_usd\nFROM public.deals d\nJOIN public.categories c ON c.id = (d.document->>'category')\nWHERE COALESCE((d.document->>'deleted')::boolean, false) = false\n  AND COALESCE((c.document->>'deleted')::boolean, false) = false",
+    "sql_signature": "2b75014b66404f2e2d8f9e8d057671e9aafdf447f92bfc14a2a419f01caebe46",
+    "schema_context": {
+      "detected_entities": [
+        "categories",
+        "deals"
+      ],
+      "requested_attributes": [
+        "categories"
+      ],
+      "required_concepts": [
+        "categories",
+        "deals"
+      ]
+    },
+    "dedup_key": "bf2f7ee1191fb5bfc96a7a30481a3d3052a0fcbce6efa089ddb09ace8e64a1f0",
+    "reason": "no_data_found",
+    "detail": "I could not find matching data for that request.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:28:19.267385+00:00",
+    "last_seen_at": "2026-05-05T09:28:19.267457+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "b73cdb4c-d362-4b03-a6bb-5b922214487d",
+    "query": "Give me all deals with categories",
+    "query_normalized": "give me all deals with categories",
+    "sql": "SELECT d.id AS deal_id,\n       d.document->>'name' AS deal_name,\n       c.document->>'category' AS category\nFROM public.deals d\nJOIN public.categories c ON COALESCE(d.document->>'category', '') = c.id\nWHERE COALESCE((d.document->>'deleted')::boolean, false) = false",
+    "sql_signature": "b05ee78961fb953a1806459938381cb185dc5b94947e55c2869d4ff99731498d",
+    "schema_context": {
+      "detected_entities": [
+        "categories",
+        "deals"
+      ],
+      "requested_attributes": [
+        "categories"
+      ],
+      "required_concepts": [
+        "categories",
+        "deals"
+      ]
+    },
+    "dedup_key": "9975682cf4ddc454ac2b3301f61981b7c4c5d6ac8e68d013e3be337f4b3b0f16",
+    "reason": "no_data_found",
+    "detail": "I could not find matching data for that request.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:32:09.932557+00:00",
+    "last_seen_at": "2026-05-05T09:32:09.932580+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "8841afb0-68d7-47de-aade-e398f5deb96e",
+    "query": "List deals with owner and account",
+    "query_normalized": "list deals with owner and account",
+    "sql": "SELECT d.id AS deal_id,\n       d.document->>'name' AS deal_name,\n       c.document->>'companyName' AS company_name,\n       o.document->>'owner' AS owner\nFROM public.deals d\nJOIN public.companies c ON c.id = (d.document->>'company')\nLEFT JOIN public.owners o ON o.id = (d.document->>'owner')\nWHERE COALESCE((d.document->>'deleted')::boolean, false) = false",
+    "sql_signature": "d588c5072731b310bb997020c9ee64466d6ee978d8a6847bf4e53ef873622382",
+    "schema_context": {
+      "detected_entities": [
+        "companies",
+        "deals"
+      ],
+      "requested_attributes": [
+        "users"
+      ],
+      "required_concepts": [
+        "companies",
+        "deals"
+      ]
+    },
+    "dedup_key": "1b4e1b415cf772bae9ec4baa042c7046b54aa93ec90600ee011075ea8cea3448",
+    "reason": "timeout",
+    "detail": "Response exceeded 300s limit.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:35:16.175167+00:00",
+    "last_seen_at": "2026-05-05T09:38:10.996080+00:00",
+    "occurrence_count": 2
+  },
+  {
+    "feedback_id": "7d78076d-c803-4938-9926-7a2ceb59f7fd",
+    "query": "Show tasks with user and deal details",
+    "query_normalized": "show tasks with user and deal details",
+    "sql": "SELECT \n    t.id AS task_id,\n    t.document->>'name' AS task_name,\n    u.id AS user_id,\n    u.document->>'first_name' AS user_first_name,\n    u.document->>'last_name' AS user_last_name,\n    d.id AS deal_id,\n    d.document->>'name' AS deal_name\nFROM \n    public.tasks t\nJOIN \n    public.users u ON t.document->>'user' = u.id::text\nJOIN \n    public.deals d ON t.document->>'deal' = d.id::text\nWHERE \n    COALESCE((t.document->>'deleted')::boolean, false) = false",
+    "sql_signature": "dc1e37c7454439f35872aef94ce9efb873a6d5accd021aec06daed06bf792054",
+    "schema_context": {
+      "detected_entities": [
+        "deals",
+        "users"
+      ],
+      "requested_attributes": [
+        "users"
+      ],
+      "required_concepts": [
+        "deals",
+        "users"
+      ]
+    },
+    "dedup_key": "a796f50d977684b98284c9eec6eef17348b2c85b0d7f9f6849f579af6fed83a3",
+    "reason": "no_data_found",
+    "detail": "I could not find matching data for that request.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:37:16.013580+00:00",
+    "last_seen_at": "2026-05-05T09:37:16.013598+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "e7f71ed6-3cbd-415c-8471-c73533a7b47a",
+    "query": "Give me all users with their departments",
+    "query_normalized": "give me all users with their departments",
+    "sql": "SELECT u.id AS user_id, d.name AS department_name FROM users u JOIN departments d ON u.department_id = d.id;",
+    "sql_signature": "b687dd53da42d3b118e2e68487825260058ebe549e7349116c23b0425cd6ec76",
+    "schema_context": {
+      "detected_entities": [
+        "departments",
+        "users"
+      ],
+      "requested_attributes": [
+        "departments",
+        "users"
+      ],
+      "required_concepts": [
+        "departments",
+        "users"
+      ]
+    },
+    "dedup_key": "f93fa72c69b1ca57f79af000607169ed6b48caee5e78e5ba21c92c9372c8692e",
+    "reason": "invalid_sql",
+    "detail": "Unknown top-level column 'name' on table 'departments'. Use document->>'fieldName' for JSONB business fields.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:39:44.780069+00:00",
+    "last_seen_at": "2026-05-05T09:39:44.780086+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "4abc4f0e-ab85-4eb9-b801-c9adfc30d1d9",
+    "query": "Give me all deals with categories",
+    "query_normalized": "give me all deals with categories",
+    "sql": "SELECT d.id, d.document->>'name' AS deal_name, c.name AS category_name\nFROM public.deals d\nJOIN public.categories c ON COALESCE((d.document->>'category')::text, '') = c.id\nWHERE COALESCE((d.document->>'deleted')::boolean, false) = false",
+    "sql_signature": "bd90026cd30b9582c51a9f243a6887a8631123aa8f321aeab543308128dd99d1",
+    "schema_context": {
+      "detected_entities": [
+        "categories",
+        "deals"
+      ],
+      "requested_attributes": [
+        "categories"
+      ],
+      "required_concepts": [
+        "categories",
+        "deals"
+      ]
+    },
+    "dedup_key": "ae3220d5642e07a1881f2bae6f8af97a4faf090bd4fcfe070200f429be481144",
+    "reason": "invalid_sql",
+    "detail": "Unknown top-level column 'name' on table 'categories'. Use document->>'fieldName' for JSONB business fields.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:40:19.226823+00:00",
+    "last_seen_at": "2026-05-05T09:40:19.226850+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "255f5c0f-c06d-467d-8f8d-892170fbc4b3",
+    "query": "List deals with owner and account",
+    "query_normalized": "list deals with owner and account",
+    "sql": "SELECT d.id AS deal_id,\n       d.document->>'name' AS deal_name,\n       c.document->>'companyName' AS company_name,\n       o.document->>'firstName' AS owner_first_name,\n       o.document->>'lastName' AS owner_last_name\nFROM public.deals d\nJOIN public.companies c ON d.document->>'company' = c.id\nJOIN public.owners o ON d.document->>'owner' = o.id\nWHERE COALESCE((d.document->>'deleted')::boolean, false) = false\n  AND COALESCE((c.document->>'deleted')::boolean, false) = false\n  AND COALESCE((o.document->>'deleted')::boolean, false) = false",
+    "sql_signature": "e215808191ed0e8188d7fe8eb989892eddae1d71a741e2789b7a075ddda64dc3",
+    "schema_context": {
+      "detected_entities": [
+        "companies",
+        "deals"
+      ],
+      "requested_attributes": [
+        "users"
+      ],
+      "required_concepts": [
+        "companies",
+        "deals"
+      ]
+    },
+    "dedup_key": "24c98a522bbc44f4c5885be3e2975ef9219ccf7be4354dcd554c8edede43788e",
+    "reason": "invalid_sql",
+    "detail": "Unknown table(s): owners. Known tables include: activities, activityevents, ai_notes, billapproverconfigs, bills, campaigns, categories, chatbot_feedback, codex_crud_test, commonnotes, companies, companynotes, contacts, contactsnotes, conversations, counters, countryregions, createtasks, deals, dealsnotes, dealstagesettings, deletedcompanies, departments, ecomvainvoicesequences, emails, indianinvoicesequences, invoices, invoicesequences, lead_statuses, lifecycle_stages",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:41:26.313326+00:00",
+    "last_seen_at": "2026-05-05T09:41:26.313339+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "139c2b5f-6ff1-4e51-9396-1c0aa33b9811",
+    "query": "Show tasks with user and deal details",
+    "query_normalized": "show tasks with user and deal details",
+    "sql": "SELECT \n    t.id AS task_id,\n    t.document->>'name' AS task_name,\n    u.id AS user_id,\n    u.document->>'name' AS user_name,\n    d.id AS deal_id,\n    d.document->>'name' AS deal_name\nFROM \n    public.tasks t\nJOIN \n    public.users u ON t.document->>'user' = u.id\nJOIN \n    public.deals d ON t.document->>'deal' = d.id",
+    "sql_signature": "63046cef0da19411d17b5219ead65c72e300227158377661f074f1f04aafc113",
+    "schema_context": {
+      "detected_entities": [
+        "deals",
+        "users"
+      ],
+      "requested_attributes": [
+        "users"
+      ],
+      "required_concepts": [
+        "deals",
+        "users"
+      ]
+    },
+    "dedup_key": "822b0a61ac38a52c7e120eeba848482331e354abaffeea979bb22c44f3309ed9",
+    "reason": "no_data_found",
+    "detail": "I could not find matching data for that request.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:44:32.734387+00:00",
+    "last_seen_at": "2026-05-05T09:44:32.734400+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "80040daa-20bd-457e-8e29-b6a5b3b22aa6",
+    "query": "users with departments",
+    "query_normalized": "users with departments",
+    "sql": "SELECT u.id AS user_id,\n       u.document->>'firstName' AS first_name,\n       u.document->>'lastName' AS last_name,\n       d.id AS department_id,\n       d.document->>'name' AS department_name\nFROM public.users u\nJOIN public.departments d ON u.document->>'departmentId' = d.id",
+    "sql_signature": "5ac207f6cec9fa7a2577a8ef1aa2e1b8b019b6e54e7a1902e3303ba0e2b373ce",
+    "schema_context": {
+      "detected_entities": [
+        "departments",
+        "users"
+      ],
+      "requested_attributes": [
+        "departments",
+        "users"
+      ],
+      "required_concepts": [
+        "departments",
+        "users"
+      ]
+    },
+    "dedup_key": "770a2143a818a86e499dbf86125f63420a8e1c6dfd6a1e29b50d6367802d7d9c",
+    "reason": "no_data_found",
+    "detail": "I could not find matching data for that request.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:49:49.432524+00:00",
+    "last_seen_at": "2026-05-05T09:49:49.432538+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "ceb9a137-85d5-4c44-af36-231dfbb5703d",
+    "query": "deals with categories",
+    "query_normalized": "deals with categories",
+    "sql": "SELECT \n    document->>'stage' AS stage,\n    COUNT(*)::bigint AS deal_count\nFROM \n    public.deals\nWHERE \n    COALESCE((document->>'deleted')::boolean, false) = false\nGROUP BY \n    document->>'stage'\nORDER BY \n    deal_count DESC",
+    "sql_signature": "65c2d3eb32a55f55c95136ed8b6d874a20f5a125863681e5c40b33f664dec553",
+    "schema_context": {
+      "detected_entities": [
+        "categories",
+        "deals"
+      ],
+      "requested_attributes": [
+        "categories"
+      ],
+      "required_concepts": [
+        "categories",
+        "deals"
+      ]
+    },
+    "dedup_key": "a9651b335e3590f12032b4a7f7447b995b8d5d2278bf23606d3f63a2b2fafae4",
+    "reason": "invalid_sql",
+    "detail": "SQL misses required concept(s): categories.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:51:16.470542+00:00",
+    "last_seen_at": "2026-05-05T09:51:16.470560+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "737c1c27-8d33-4b41-a11f-ac3a9dc42fd9",
+    "query": "deals with owner and account",
+    "query_normalized": "deals with owner and account",
+    "sql": "SELECT d.id, d.document->>'name' AS deal_name,\n       COALESCE((d.document->>'owner')::jsonb->>'email', 'Unknown Owner') AS owner_email,\n       c.document->>'companyName' AS company_name\nFROM public.deals d\nJOIN public.companies c ON c.id = (d.document->>'company')\nWHERE COALESCE((d.document->>'deleted')::boolean, false) = false",
+    "sql_signature": "479220ea0077a38d7861025adf8462c6362318e4285c7e5a6a8b803338bc1bd0",
+    "schema_context": {
+      "detected_entities": [
+        "companies",
+        "deals",
+        "users"
+      ],
+      "requested_attributes": [
+        "users"
+      ],
+      "required_concepts": [
+        "companies",
+        "deals",
+        "users"
+      ]
+    },
+    "dedup_key": "439498af9653fee9452d9282f65576e4f0d90731711a016ca5e19c4846c9ffdf",
+    "reason": "failed_after_retries",
+    "detail": "invalid input syntax for type json\nDETAIL:  Token \"683d42063652aae35dec7f9c\" is invalid.\nCONTEXT:  JSON data, line 1: 683d42063652aae35dec7f9c\n",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:52:36.207492+00:00",
+    "last_seen_at": "2026-05-05T09:52:36.207506+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "6ac5862d-05b5-45df-b7b8-ebbac806bf75",
+    "query": "tasks with user and deal",
+    "query_normalized": "tasks with user and deal",
+    "sql": "SELECT \n    c.id AS task_id,\n    c.document->>'Task' AS task_title,\n    d.id AS deal_id,\n    d.document->>'name' AS deal_name,\n    u.id AS user_id,\n    u.document->>'name' AS user_name\nFROM \n    public.createtasks c\nJOIN \n    public.deals d ON c.document->>'dealId' = d.id\nJOIN \n    public.users u ON c.document->>'userId' = u.id",
+    "sql_signature": "93d0a431a3b0e1faa32d7caab9c4ade4e73af0551a9c11215c2f0ac28415a75d",
+    "schema_context": {
+      "detected_entities": [
+        "createtasks",
+        "deals",
+        "users"
+      ],
+      "requested_attributes": [
+        "createtasks",
+        "users"
+      ],
+      "required_concepts": [
+        "createtasks",
+        "deals",
+        "users"
+      ]
+    },
+    "dedup_key": "84f2f48b1cb3006d8952a6578e789c04d95be2fc4090ba619c000f03027c877f",
+    "reason": "no_data_found",
+    "detail": "I could not find matching data for that request.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:53:07.102078+00:00",
+    "last_seen_at": "2026-05-05T09:53:07.102097+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "d2efc5ff-6b19-41fe-9a6d-9039d9e03ad6",
+    "query": "users with departments",
+    "query_normalized": "users with departments",
+    "sql": "SELECT u.id AS user_id, u.document->>'name' AS user_name, d.id AS department_id, d.document->>'name' AS department_name FROM public.users u LEFT JOIN public.departments d ON (d.id = u.department_id OR d.id = u.document->>'departmentId' OR d.id = u.document->>'department') WHERE COALESCE((u.document->>'deleted')::boolean, false) = false ORDER BY user_name",
+    "sql_signature": "e08e5e5020bc4f2f04d3f503f91e92e50b62f8d49f0970ccd14ed837f582588d",
+    "schema_context": {
+      "detected_entities": [
+        "departments",
+        "users"
+      ],
+      "requested_attributes": [
+        "departments",
+        "users"
+      ],
+      "required_concepts": [
+        "departments",
+        "users"
+      ]
+    },
+    "dedup_key": "4f9b1b04ec8f4e544f9fb9b83d7196eaf159b122bda85658ddcedf038bf34dd6",
+    "reason": "invalid_sql",
+    "detail": "Unknown top-level column 'department_id' on table 'users'. Use document->>'fieldName' for JSONB business fields.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:57:14.688960+00:00",
+    "last_seen_at": "2026-05-05T09:57:14.688976+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "aaa550b9-70e1-4ea6-aa2f-d64140131a1d",
+    "query": "deals with categories",
+    "query_normalized": "deals with categories",
+    "sql": "SELECT d.id AS deal_id, d.document->>'name' AS deal_name, c.id AS category_id, c.document->>'name' AS category_name FROM public.deals d LEFT JOIN public.categories c ON (c.id = d.category_id OR c.id = d.document->>'categoryId' OR c.id = d.document->>'category') WHERE COALESCE((d.document->>'deleted')::boolean, false) = false ORDER BY deal_name",
+    "sql_signature": "d40dc6d121047a910115d69878a8ab11cd4367825fc3db11b1d0d0583a66d2df",
+    "schema_context": {
+      "detected_entities": [
+        "categories",
+        "deals"
+      ],
+      "requested_attributes": [
+        "categories"
+      ],
+      "required_concepts": [
+        "categories",
+        "deals"
+      ]
+    },
+    "dedup_key": "6d17dfd9b29b4e776778673c7ea023daef526d2419698a4117986037b4773966",
+    "reason": "invalid_sql",
+    "detail": "Unknown top-level column 'category_id' on table 'deals'. Use document->>'fieldName' for JSONB business fields.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:57:14.732390+00:00",
+    "last_seen_at": "2026-05-05T09:57:14.732401+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "45a09b0e-052a-4669-8eb8-1ebd2bfe38cf",
+    "query": "deals with owner and account",
+    "query_normalized": "deals with owner and account",
+    "sql": "SELECT d.id AS deal_id, d.document->>'name' AS deal_name, c.document->>'companyName' AS account_name, COALESCE(u.document->>'name', d.document->>'owner') AS owner_name FROM public.deals d LEFT JOIN public.companies c ON (c.id = d.company_id OR c.id = d.document->>'company' OR c.id = d.document->>'account') LEFT JOIN public.users u ON (u.id = d.owner_id OR u.id = d.document->>'ownerId' OR u.id = d.document->>'owner') WHERE COALESCE((d.document->>'deleted')::boolean, false) = false ORDER BY deal_name",
+    "sql_signature": "7b84526596e422825aae9578b0934849f4893bc38dabe59cddc58194c96cd28a",
+    "schema_context": {
+      "detected_entities": [
+        "companies",
+        "deals",
+        "users"
+      ],
+      "requested_attributes": [
+        "users"
+      ],
+      "required_concepts": [
+        "companies",
+        "deals",
+        "users"
+      ]
+    },
+    "dedup_key": "1f0eb706cf246aadbd31ab2aa05bef51989064cf56f1134ae5ab43cf7ac89246",
+    "reason": "invalid_sql",
+    "detail": "Unknown top-level column 'company_id' on table 'deals'. Use document->>'fieldName' for JSONB business fields.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:57:14.757763+00:00",
+    "last_seen_at": "2026-05-05T09:57:14.757777+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "f664b0d2-aca9-4a38-8bca-e2b0a8cb12fd",
+    "query": "tasks with user and deal",
+    "query_normalized": "tasks with user and deal",
+    "sql": "SELECT t.id AS task_id, t.document->>'Task' AS task_title, d.id AS deal_id, d.document->>'name' AS deal_name, u.id AS user_id, u.document->>'name' AS user_name FROM public.createtasks t LEFT JOIN public.deals d ON (d.id = t.deal_id OR d.id = t.document->>'dealId' OR d.id = t.document->>'deal') LEFT JOIN public.users u ON (u.id = t.owner_id OR u.id = t.document->>'ownerId' OR u.id = t.document->>'userId' OR u.id = t.document->>'user') WHERE COALESCE((t.document->>'deleted')::boolean, false) = false ORDER BY task_title",
+    "sql_signature": "73452bfef0377451a52102eff5aabf3a54c23fc4af425b0590c7f96747549e04",
+    "schema_context": {
+      "detected_entities": [
+        "createtasks",
+        "deals",
+        "users"
+      ],
+      "requested_attributes": [
+        "createtasks",
+        "users"
+      ],
+      "required_concepts": [
+        "createtasks",
+        "deals",
+        "users"
+      ]
+    },
+    "dedup_key": "dc6b055914fedc52d8b91d744847508c7ac3d23b6fe3890b04f987d90c220c66",
+    "reason": "invalid_sql",
+    "detail": "Unknown top-level column 'deal_id' on table 'createtasks'. Use document->>'fieldName' for JSONB business fields.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T09:57:14.794742+00:00",
+    "last_seen_at": "2026-05-05T09:57:14.794759+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "5b7c2497-b5ea-46f0-9aae-07a4a0bd3b1c",
+    "query": "Give me all stages of deal.",
+    "query_normalized": "give me all stages of deal.",
+    "sql": "SELECT document->>'stage' AS stage\nFROM public.deals\nWHERE COALESCE((document->>'deleted')::boolean, false) = false",
+    "sql_signature": "9daa96b7deaeab4717b800a1942e85003f95aed3eee997d72bf5bc48f1e2582b",
+    "schema_context": {
+      "detected_entities": [
+        "deals"
+      ],
+      "requested_attributes": [],
+      "required_concepts": [
+        "deals"
+      ]
+    },
+    "dedup_key": "e4264e4f92b92c378680adf75b7844a8cdbd492aa6dc4e4859cc55f3434bbc34",
+    "reason": "invalid_sql",
+    "detail": "Result misses required concept column(s): deals.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T10:07:52.667969+00:00",
+    "last_seen_at": "2026-05-05T10:07:52.667994+00:00",
+    "occurrence_count": 1
+  },
+  {
+    "feedback_id": "ae808f16-7753-492f-ae9b-62b3f60e7759",
+    "query": "all closed won deals",
+    "query_normalized": "all closed won deals",
+    "sql": "SELECT id,\n  document->>'name' AS name,\n  document->>'stage' AS stage,\n  (document->>'grand_total_in_usd')::numeric AS grand_total_usd,\n  document->>'closeDate' AS close_date\nFROM public.deals\nWHERE COALESCE((document->>'deleted')::boolean, false) = false\n  AND document->>'stage' = 'Closed Won'",
+    "sql_signature": "15cdbd355a27b3fd8a85117115ec8506a5c62009721f84ed50f44a766d809cf1",
+    "schema_context": {
+      "detected_entities": [
+        "deals"
+      ],
+      "requested_attributes": [],
+      "required_concepts": [
+        "deals"
+      ]
+    },
+    "dedup_key": "a5da9fc9a6265ef558eb44490b631966611a51627d6ed140a14cda88d6e63bbd",
+    "reason": "invalid_sql",
+    "detail": "Result misses required concept column(s): deals.",
+    "review_status": "pending",
+    "corrected_sql": "",
+    "reviewer": "",
+    "reviewed_at": "",
+    "rejection_reason": "",
+    "promoted_at": "",
+    "batch_id": "",
+    "created_at": "2026-05-05T10:09:55.896035+00:00",
+    "last_seen_at": "2026-05-05T10:09:55.896058+00:00",
+    "occurrence_count": 1
+  }
+]

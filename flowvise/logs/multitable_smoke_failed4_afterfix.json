@@ -1,0 +1,88 @@
+[
+  {
+    "case": "users with departments",
+    "elapsed_s": 34.71,
+    "detected_entities": [
+      "departments",
+      "users"
+    ],
+    "required_concepts": [
+      "departments",
+      "users"
+    ],
+    "join_path": [
+      "No FK path found between departments and users."
+    ],
+    "generated_sql": "SELECT u.id AS user_id,\n       u.document->>'firstName' AS first_name,\n       u.document->>'lastName' AS last_name,\n       d.id AS department_id,\n       d.document->>'name' AS department_name\nFROM public.users u\nJOIN public.departments d ON u.document->>'departmentId' = d.id",
+    "sql_coverage_passed": true,
+    "result_coverage_passed": false,
+    "error": "no_data_found",
+    "gap": "no_data_found"
+  },
+  {
+    "case": "deals with categories",
+    "elapsed_s": 87.04,
+    "detected_entities": [
+      "categories",
+      "deals"
+    ],
+    "required_concepts": [
+      "categories",
+      "deals"
+    ],
+    "join_path": [
+      "No FK path found between categories and deals."
+    ],
+    "generated_sql": "SELECT \n    document->>'stage' AS stage,\n    COUNT(*)::bigint AS deal_count\nFROM \n    public.deals\nWHERE \n    COALESCE((document->>'deleted')::boolean, false) = false\nGROUP BY \n    document->>'stage'\nORDER BY \n    deal_count DESC",
+    "sql_coverage_passed": false,
+    "result_coverage_passed": false,
+    "error": "invalid_sql",
+    "gap": "SQL misses required concept(s): categories."
+  },
+  {
+    "case": "deals with owner and account",
+    "elapsed_s": 79.74,
+    "detected_entities": [
+      "companies",
+      "deals",
+      "users"
+    ],
+    "required_concepts": [
+      "companies",
+      "deals",
+      "users"
+    ],
+    "join_path": [
+      "No FK path found between companies and deals.",
+      "No FK path found between deals and users."
+    ],
+    "generated_sql": "SELECT d.id, d.document->>'name' AS deal_name,\n       COALESCE((d.document->>'owner')::jsonb->>'email', 'Unknown Owner') AS owner_email,\n       c.document->>'companyName' AS company_name\nFROM public.deals d\nJOIN public.companies c ON c.id = (d.document->>'company')\nWHERE COALESCE((d.document->>'deleted')::boolean, false) = false",
+    "sql_coverage_passed": true,
+    "result_coverage_passed": false,
+    "error": "failed_after_retries",
+    "gap": "invalid input syntax for type json\nDETAIL:  Token \"683d42063652aae35dec7f9c\" is invalid.\nCONTEXT:  JSON data, line 1: 683d42063652aae35dec7f9c\n"
+  },
+  {
+    "case": "tasks with user and deal",
+    "elapsed_s": 30.89,
+    "detected_entities": [
+      "createtasks",
+      "deals",
+      "users"
+    ],
+    "required_concepts": [
+      "createtasks",
+      "deals",
+      "users"
+    ],
+    "join_path": [
+      "No FK path found between createtasks and deals.",
+      "No FK path found between deals and users."
+    ],
+    "generated_sql": "SELECT \n    c.id AS task_id,\n    c.document->>'Task' AS task_title,\n    d.id AS deal_id,\n    d.document->>'name' AS deal_name,\n    u.id AS user_id,\n    u.document->>'name' AS user_name\nFROM \n    public.createtasks c\nJOIN \n    public.deals d ON c.document->>'dealId' = d.id\nJOIN \n    public.users u ON c.document->>'userId' = u.id",
+    "sql_coverage_passed": true,
+    "result_coverage_passed": false,
+    "error": "no_data_found",
+    "gap": "no_data_found"
+  }
+]

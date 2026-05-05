@@ -1,0 +1,88 @@
+[
+  {
+    "case": "users with departments",
+    "elapsed_s": 0.05,
+    "detected_entities": [
+      "departments",
+      "users"
+    ],
+    "required_concepts": [
+      "departments",
+      "users"
+    ],
+    "join_path": [
+      "No FK path found between departments and users."
+    ],
+    "generated_sql": "SELECT u.id AS user_id, u.document->>'name' AS user_name, d.id AS department_id, d.document->>'name' AS department_name FROM public.users u LEFT JOIN public.departments d ON (d.id = u.department_id OR d.id = u.document->>'departmentId' OR d.id = u.document->>'department') WHERE COALESCE((u.document->>'deleted')::boolean, false) = false ORDER BY user_name",
+    "sql_coverage_passed": false,
+    "result_coverage_passed": false,
+    "error": "invalid_sql",
+    "gap": "Unknown top-level column 'department_id' on table 'users'. Use document->>'fieldName' for JSONB business fields."
+  },
+  {
+    "case": "deals with categories",
+    "elapsed_s": 0.04,
+    "detected_entities": [
+      "categories",
+      "deals"
+    ],
+    "required_concepts": [
+      "categories",
+      "deals"
+    ],
+    "join_path": [
+      "No FK path found between categories and deals."
+    ],
+    "generated_sql": "SELECT d.id AS deal_id, d.document->>'name' AS deal_name, c.id AS category_id, c.document->>'name' AS category_name FROM public.deals d LEFT JOIN public.categories c ON (c.id = d.category_id OR c.id = d.document->>'categoryId' OR c.id = d.document->>'category') WHERE COALESCE((d.document->>'deleted')::boolean, false) = false ORDER BY deal_name",
+    "sql_coverage_passed": false,
+    "result_coverage_passed": false,
+    "error": "invalid_sql",
+    "gap": "Unknown top-level column 'category_id' on table 'deals'. Use document->>'fieldName' for JSONB business fields."
+  },
+  {
+    "case": "deals with owner and account",
+    "elapsed_s": 0.02,
+    "detected_entities": [
+      "companies",
+      "deals",
+      "users"
+    ],
+    "required_concepts": [
+      "companies",
+      "deals",
+      "users"
+    ],
+    "join_path": [
+      "No FK path found between companies and deals.",
+      "No FK path found between deals and users."
+    ],
+    "generated_sql": "SELECT d.id AS deal_id, d.document->>'name' AS deal_name, c.document->>'companyName' AS account_name, COALESCE(u.document->>'name', d.document->>'owner') AS owner_name FROM public.deals d LEFT JOIN public.companies c ON (c.id = d.company_id OR c.id = d.document->>'company' OR c.id = d.document->>'account') LEFT JOIN public.users u ON (u.id = d.owner_id OR u.id = d.document->>'ownerId' OR u.id = d.document->>'owner') WHERE COALESCE((d.document->>'deleted')::boolean, false) = false ORDER BY deal_name",
+    "sql_coverage_passed": false,
+    "result_coverage_passed": false,
+    "error": "invalid_sql",
+    "gap": "Unknown top-level column 'company_id' on table 'deals'. Use document->>'fieldName' for JSONB business fields."
+  },
+  {
+    "case": "tasks with user and deal",
+    "elapsed_s": 0.04,
+    "detected_entities": [
+      "createtasks",
+      "deals",
+      "users"
+    ],
+    "required_concepts": [
+      "createtasks",
+      "deals",
+      "users"
+    ],
+    "join_path": [
+      "No FK path found between createtasks and deals.",
+      "No FK path found between deals and users."
+    ],
+    "generated_sql": "SELECT t.id AS task_id, t.document->>'Task' AS task_title, d.id AS deal_id, d.document->>'name' AS deal_name, u.id AS user_id, u.document->>'name' AS user_name FROM public.createtasks t LEFT JOIN public.deals d ON (d.id = t.deal_id OR d.id = t.document->>'dealId' OR d.id = t.document->>'deal') LEFT JOIN public.users u ON (u.id = t.owner_id OR u.id = t.document->>'ownerId' OR u.id = t.document->>'userId' OR u.id = t.document->>'user') WHERE COALESCE((t.document->>'deleted')::boolean, false) = false ORDER BY task_title",
+    "sql_coverage_passed": false,
+    "result_coverage_passed": false,
+    "error": "invalid_sql",
+    "gap": "Unknown top-level column 'deal_id' on table 'createtasks'. Use document->>'fieldName' for JSONB business fields."
+  }
+]

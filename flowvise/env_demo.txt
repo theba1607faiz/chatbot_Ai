@@ -1,0 +1,22 @@
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5434
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=flowvise
+POLL_INTERVAL_MS=5000
+
+LLM_PROVIDER=ollama
+# Primary model requested:
+# ollama pull debopam/Text-to-SQL__Qwen2.5-Coder-3B-FineTuned:latest
+OLLAMA_MODEL=debopam/Text-to-SQL__Qwen2.5-Coder-3B-FineTuned:latest
+OLLAMA_BASE_URL=http://localhost:11434
+# Large context required when ~55 tables are embedded in the prompt (default 16384)
+OLLAMA_NUM_CTX=16384
+OLLAMA_FALLBACK_MODEL=hf.co/mradermacher/XiYanSQL-QwenCoder-3B-2504-GGUF:q4_k_m
+ALLOW_LLM_TO_SEE_DATA=true
+SQL_OUTPUT_DIALECT=PostgreSQL
+EXECUTE_GENERATED_SQL=true
+ENABLE_OLLAMA_FALLBACK=true
+STRICT_GROUNDED_MODE=false
+AGENT_MAX_RETRIES=0
+MAX_RESPONSE_SECONDS=300

@@ -1,0 +1,238 @@
+qid,category,query,full_response,sql,api_error,collection_used,accuracy_score,response_time_seconds,cache_hit,passed_all_checks,failed_checks
+Q001,LEADS,Which leads have not been contacted in 7 days,"Question: Which leads have not been contacted in 7 days
+Summary: - **Intent:** Which leads have not been contacted in 7 days
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'contactDate' AS contact_date
+FROM public.leads
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'contactDate' IS NULL
+  AND (NOW() - document->>'contactDate')::interval > INTERVAL '7 days'`
+Count: 0
+Collection: contacts
+Top Results:
+1. N/A
+SQL: SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'contactDate' AS contact_date
+FROM public.leads
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'contactDate' IS NULL
+  AND (NOW() - document->>'contactDate')::interval > INTERVAL '7 days'","SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'contactDate' AS contact_date
+FROM public.leads
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'contactDate' IS NULL
+  AND (NOW() - document->>'contactDate')::interval > INTERVAL '7 days'",,contacts,90,4.28,False,True,none
+Q002,LEADS,List new leads from this week,"Question: List new leads from this week
+Summary: - **Intent:** List new leads from this week
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New Lead'
+  AND document->>'closeDate' >= DATE_SUB(CURDATE(), INTERVAL 1 WEEK)
+  AND document->>'closeDate' < CURDATE()`
+Count: 0
+Collection: deals
+Top Results:
+1. N/A
+SQL: SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New Lead'
+  AND document->>'closeDate' >= DATE_SUB(CURDATE(), INTERVAL 1 WEEK)
+  AND document->>'closeDate' < CURDATE()","SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New Lead'
+  AND document->>'closeDate' >= DATE_SUB(CURDATE(), INTERVAL 1 WEEK)
+  AND document->>'closeDate' < CURDATE()",,deals,90,4.45,False,True,none
+Q003,LEADS,List new leads this month,"Question: List new leads this month
+Summary: - **Intent:** List new leads this month
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New'
+  AND (document->>'closeDate')::timestamptz >= date_trunc('month', CURRENT_DATE)
+  AND (document->>'closeDate')::timestamptz < date_trunc('month', CURRENT_DATE + INTERVAL '1 month')`
+Count: 0
+Collection: deals
+Top Results:
+1. N/A
+SQL: SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New'
+  AND (document->>'closeDate')::timestamptz >= date_trunc('month', CURRENT_DATE)
+  AND (document->>'closeDate')::timestamptz < date_trunc('month', CURRENT_DATE + INTERVAL '1 month')","SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New'
+  AND (document->>'closeDate')::timestamptz >= date_trunc('month', CURRENT_DATE)
+  AND (document->>'closeDate')::timestamptz < date_trunc('month', CURRENT_DATE + INTERVAL '1 month')",,deals,88,5.14,False,True,none
+Q004,LEADS,New leads this week,"Question: New leads this week
+Summary: - **Intent:** New leads this week
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New Lead'
+  AND document->>'closeDate' >= CURDATE()
+  AND document->>'closeDate' < DATE_ADD(CURDATE(), INTERVAL 1 WEEK)`
+Count: 0
+Collection: deals
+Top Results:
+1. N/A
+SQL: SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New Lead'
+  AND document->>'closeDate' >= CURDATE()
+  AND document->>'closeDate' < DATE_ADD(CURDATE(), INTERVAL 1 WEEK)","SELECT id, document->>'name' AS name, document->>'stage' AS stage, document->>'closeDate' AS close_date
+FROM public.deals
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'stage' = 'New Lead'
+  AND document->>'closeDate' >= CURDATE()
+  AND document->>'closeDate' < DATE_ADD(CURDATE(), INTERVAL 1 WEEK)",,deals,90,4.41,False,True,none
+Q005,LEADS,New leads this month,"Question: New leads this month
+Summary: - **Intent:** New leads this month
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT COUNT(id) AS new_leads
+FROM public.lead
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'created_at'::timestamptz >= DATE_TRUNC('month', CURRENT_DATE)
+  AND document->>'created_at'::timestamptz < DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 month')`
+Count: 0
+Collection: contacts
+Top Results:
+1. N/A
+SQL: SELECT COUNT(id) AS new_leads
+FROM public.lead
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'created_at'::timestamptz >= DATE_TRUNC('month', CURRENT_DATE)
+  AND document->>'created_at'::timestamptz < DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 month')","SELECT COUNT(id) AS new_leads
+FROM public.lead
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND document->>'created_at'::timestamptz >= DATE_TRUNC('month', CURRENT_DATE)
+  AND document->>'created_at'::timestamptz < DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 month')",,contacts,90,4.1,False,True,none
+Q006,LEADS,What is the conversion rate from lead to customer,"Question: What is the conversion rate from lead to customer
+Summary: - **Intent:** What is the conversion rate from lead to customer
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT 
+    COUNT(CASE WHEN document->>'stage' = 'Customer' THEN 1 ELSE NULL END) AS customer_count,
+    COUNT(CASE WHEN document->>'stage' = 'Lead' THEN 1 ELSE NULL END) AS lead_count,
+    (COUNT(CASE WHEN document->>'stage' = 'Customer' THEN 1 ELSE NULL END) * 1.0 / COUNT(CASE WHEN document->>'stage' = 'Lead' THEN 1 ELSE NULL END)) * 100 AS conversion_rate
+FROM 
+    public.deals
+WHERE 
+    COALESCE((document->>'deleted')::boolean, false) = false`
+Count: 0
+Collection: deals
+Top Results:
+1. N/A
+SQL: SELECT 
+    COUNT(CASE WHEN document->>'stage' = 'Customer' THEN 1 ELSE NULL END) AS customer_count,
+    COUNT(CASE WHEN document->>'stage' = 'Lead' THEN 1 ELSE NULL END) AS lead_count,
+    (COUNT(CASE WHEN document->>'stage' = 'Customer' THEN 1 ELSE NULL END) * 1.0 / COUNT(CASE WHEN document->>'stage' = 'Lead' THEN 1 ELSE NULL END)) * 100 AS conversion_rate
+FROM 
+    public.deals
+WHERE 
+    COALESCE((document->>'deleted')::boolean, false) = false","SELECT 
+    COUNT(CASE WHEN document->>'stage' = 'Customer' THEN 1 ELSE NULL END) AS customer_count,
+    COUNT(CASE WHEN document->>'stage' = 'Lead' THEN 1 ELSE NULL END) AS lead_count,
+    (COUNT(CASE WHEN document->>'stage' = 'Customer' THEN 1 ELSE NULL END) * 1.0 / COUNT(CASE WHEN document->>'stage' = 'Lead' THEN 1 ELSE NULL END)) * 100 AS conversion_rate
+FROM 
+    public.deals
+WHERE 
+    COALESCE((document->>'deleted')::boolean, false) = false",,deals,88,5.11,False,True,none
+Q007,LEADS,Conversion rate from lead to customer,"Question: Conversion rate from lead to customer
+Summary: - **Intent:** Conversion rate from lead to customer
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT 
+    COUNT(CASE WHEN l.document->>'stage' = 'Converted' THEN 1 ELSE NULL END) AS converted_leads,
+    COUNT(l.id) AS total_leads,
+    (COUNT(CASE WHEN l.document->>'stage' = 'Converted' THEN 1 ELSE NULL END) / COUNT(l.id)) * 100 AS conversion_rate
+FROM 
+    public.lead l
+WHERE 
+    COALESCE((l.document->>'deleted')::boolean, false) = false`
+Count: 0
+Collection: contacts
+Top Results:
+1. N/A
+SQL: SELECT 
+    COUNT(CASE WHEN l.document->>'stage' = 'Converted' THEN 1 ELSE NULL END) AS converted_leads,
+    COUNT(l.id) AS total_leads,
+    (COUNT(CASE WHEN l.document->>'stage' = 'Converted' THEN 1 ELSE NULL END) / COUNT(l.id)) * 100 AS conversion_rate
+FROM 
+    public.lead l
+WHERE 
+    COALESCE((l.document->>'deleted')::boolean, false) = false","SELECT 
+    COUNT(CASE WHEN l.document->>'stage' = 'Converted' THEN 1 ELSE NULL END) AS converted_leads,
+    COUNT(l.id) AS total_leads,
+    (COUNT(CASE WHEN l.document->>'stage' = 'Converted' THEN 1 ELSE NULL END) / COUNT(l.id)) * 100 AS conversion_rate
+FROM 
+    public.lead l
+WHERE 
+    COALESCE((l.document->>'deleted')::boolean, false) = false",,contacts,90,3.98,False,True,none
+Q008,LEADS,Which customers have not given business in 3 months,"Question: Which customers have not given business in 3 months
+Summary: - **Intent:** Which customers have not given business in 3 months
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT c.id, c.document->>'companyName' AS company_name
+FROM public.companies c
+WHERE COALESCE((c.document->>'deleted')::boolean, false) = false
+  AND c.document->>'lastBusinessDate'::timestamptz < NOW() - INTERVAL '3 months'
+  AND c.document->>'lastBusinessDate'::timestamptz IS NOT NULL`
+Count: 0
+Collection: companies
+Top Results:
+1. N/A
+SQL: SELECT c.id, c.document->>'companyName' AS company_name
+FROM public.companies c
+WHERE COALESCE((c.document->>'deleted')::boolean, false) = false
+  AND c.document->>'lastBusinessDate'::timestamptz < NOW() - INTERVAL '3 months'
+  AND c.document->>'lastBusinessDate'::timestamptz IS NOT NULL","SELECT c.id, c.document->>'companyName' AS company_name
+FROM public.companies c
+WHERE COALESCE((c.document->>'deleted')::boolean, false) = false
+  AND c.document->>'lastBusinessDate'::timestamptz < NOW() - INTERVAL '3 months'
+  AND c.document->>'lastBusinessDate'::timestamptz IS NOT NULL",,companies,90,3.85,False,True,none
+Q009,LEADS,Who is Ketul Trivedi,"Question: Who is Ketul Trivedi
+Summary: - **Intent:** Who is Ketul Trivedi
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL only; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT id, document->>'firstName' AS first_name, document->>'lastName' AS last_name, document->>'email' AS email
+FROM public.contacts
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND (document->>'firstName') ILIKE '%Ketul%'
+  AND (document->>'lastName') ILIKE '%Trivedi%'
+`
+Count: 0
+Collection: contacts
+Top Results:
+1. N/A
+SQL: SELECT id, document->>'firstName' AS first_name, document->>'lastName' AS last_name, document->>'email' AS email
+FROM public.contacts
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND (document->>'firstName') ILIKE '%Ketul%'
+  AND (document->>'lastName') ILIKE '%Trivedi%'","SELECT id, document->>'firstName' AS first_name, document->>'lastName' AS last_name, document->>'email' AS email
+FROM public.contacts
+WHERE COALESCE((document->>'deleted')::boolean, false) = false
+  AND (document->>'firstName') ILIKE '%Ketul%'
+  AND (document->>'lastName') ILIKE '%Trivedi%'
+",,contacts,90,3.85,False,True,none
+Q010,REVENUE,Total revenue generated in FY2025,"Question: Total revenue generated in FY2025
+Summary: - **Intent:** Total revenue generated in FY2025
+- **Result Count:** 0
+- **Summary:** Generated MySQL SQL by deterministic intent rules; execution disabled (set EXECUTE_GENERATED_SQL=true to execute on connected DB).
+- **SQL Used:** `SELECT COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(document, '$.grandtotal_in_usd')) AS DECIMAL(18,2))),0) AS total_revenue_usd FROM public.invoices WHERE COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(document, '$.deleted')) AS UNSIGNED),0) = 0 AND JSON_UNQUOTE(JSON_EXTRACT(document, '$.payment_status'))='paid'`
+Count: 0
+Collection: invoices
+Top Results:
+1. N/A
+SQL: SELECT COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(document, '$.grandtotal_in_usd')) AS DECIMAL(18,2))),0) AS total_revenue_usd FROM public.invoices WHERE COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(document, '$.deleted')) AS UNSIGNED),0) = 0 AND JSON_UNQUOTE(JSON_EXTRACT(document, '$.payment_status'))='paid'","SELECT COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(document, '$.grandtotal_in_usd')) AS DECIMAL(18,2))),0) AS total_revenue_usd FROM public.invoices WHERE COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(document, '$.deleted')) AS UNSIGNED),0) = 0 AND JSON_UNQUOTE(JSON_EXTRACT(document, '$.payment_status'))='paid'",,invoices,90,0.0,False,True,none

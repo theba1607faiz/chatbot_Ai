@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: flowvise-postgres
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: flowvise
+    volumes:
+      - flowvise_pgdata:/var/lib/postgresql/data
+
+volumes:
+  flowvise_pgdata:

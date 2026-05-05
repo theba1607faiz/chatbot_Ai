@@ -1,0 +1,118 @@
+[
+  {
+    "case": "users with departments",
+    "query": "Give me all users with their departments",
+    "elapsed_s": 180.04,
+    "detected_entities": [],
+    "required_concepts": [],
+    "join_path": [],
+    "generated_sql": "",
+    "sql_coverage_passed": false,
+    "result_coverage_passed": false,
+    "error": "request_exception",
+    "detail": "timed out",
+    "gap": "timed out"
+  },
+  {
+    "case": "deals with categories",
+    "query": "Give me all deals with categories",
+    "elapsed_s": 180.02,
+    "detected_entities": [],
+    "required_concepts": [],
+    "join_path": [],
+    "generated_sql": "",
+    "sql_coverage_passed": false,
+    "result_coverage_passed": false,
+    "error": "request_exception",
+    "detail": "timed out",
+    "gap": "timed out"
+  },
+  {
+    "case": "deals with owner and account",
+    "query": "List deals with owner and account",
+    "elapsed_s": 108.11,
+    "detected_entities": [
+      "companies",
+      "deals"
+    ],
+    "required_concepts": [
+      "companies",
+      "deals"
+    ],
+    "join_path": [
+      "No FK path found between companies and deals."
+    ],
+    "generated_sql": "SELECT d.id AS deal_id,\n       d.document->>'name' AS deal_name,\n       c.document->>'companyName' AS company_name,\n       o.document->>'firstName' AS owner_first_name,\n       o.document->>'lastName' AS owner_last_name\nFROM public.deals d\nJOIN public.companies c ON d.document->>'company' = c.id\nJOIN public.owners o ON d.document->>'owner' = o.id\nWHERE COALESCE((d.document->>'deleted')::boolean, false) = false\n  AND COALESCE((c.document->>'deleted')::boolean, false) = false\n  AND COALESCE((o.document->>'deleted')::boolean, false) = false",
+    "sql_coverage_passed": false,
+    "result_coverage_passed": false,
+    "error": "invalid_sql",
+    "detail": "Unknown table(s): owners. Known tables include: activities, activityevents, ai_notes, billapproverconfigs, bills, campaigns, categories, chatbot_feedback, codex_crud_test, commonnotes, companies, companynotes, contacts, contactsnotes, conversations, counters, countryregions, createtasks, deals, dealsnotes, dealstagesettings, deletedcompanies, departments, ecomvainvoicesequences, emails, indianinvoicesequences, invoices, invoicesequences, lead_statuses, lifecycle_stages",
+    "gap": "Unknown table(s): owners. Known tables include: activities, activityevents, ai_notes, billapproverconfigs, bills, campaigns, categories, chatbot_feedback, codex_crud_test, commonnotes, companies, companynotes, contacts, contactsnotes, conversations, counters, countryregions, createtasks, deals, dealsnotes, dealstagesettings, deletedcompanies, departments, ecomvainvoicesequences, emails, indianinvoicesequences, invoices, invoicesequences, lead_statuses, lifecycle_stages"
+  },
+  {
+    "case": "contacts with company and region",
+    "query": "Show contacts with company and region",
+    "elapsed_s": 67.83,
+    "detected_entities": [
+      "companies",
+      "contacts"
+    ],
+    "required_concepts": [
+      "companies",
+      "contacts"
+    ],
+    "join_path": [
+      "No FK path found between companies and contacts."
+    ],
+    "generated_sql": "SELECT c.id AS company_id, c.document->>'companyName' AS company_name,\n       ct.id AS contact_id, ct.document->>'firstName' AS first_name,\n       ct.document->>'lastName' AS last_name, ct.document->>'email' AS email,\n       ct.document->>'region' AS region\nFROM public.companies c\nJOIN public.contacts ct ON c.id = ct.document->>'company'\nWHERE COALESCE((c.document->>'deleted')::boolean, false) = false\n  AND COALESCE((ct.document->>'deleted')::boolean, false) = false",
+    "sql_coverage_passed": true,
+    "result_coverage_passed": true,
+    "error": null,
+    "detail": null,
+    "gap": ""
+  },
+  {
+    "case": "invoices with customer",
+    "query": "Show invoices with customer names",
+    "elapsed_s": 64.02,
+    "detected_entities": [
+      "companies",
+      "invoices"
+    ],
+    "required_concepts": [
+      "companies",
+      "invoices"
+    ],
+    "join_path": [
+      "No FK path found between companies and invoices."
+    ],
+    "generated_sql": "SELECT i.id AS invoice_id,\n       i.document->>'invoice_number' AS invoice_number,\n       c.document->>'companyName' AS customer_name\nFROM public.invoices i\nJOIN public.companies c ON i.document->>'company' = c.id\nWHERE COALESCE((i.document->>'deleted')::boolean, false) = false\n  AND COALESCE((c.document->>'deleted')::boolean, false) = false",
+    "sql_coverage_passed": true,
+    "result_coverage_passed": true,
+    "error": null,
+    "detail": null,
+    "gap": ""
+  },
+  {
+    "case": "tasks with user and deal",
+    "query": "Show tasks with user and deal details",
+    "elapsed_s": 54.56,
+    "detected_entities": [
+      "deals",
+      "users"
+    ],
+    "required_concepts": [
+      "deals",
+      "users"
+    ],
+    "join_path": [
+      "No FK path found between deals and users."
+    ],
+    "generated_sql": "SELECT \n    t.id AS task_id,\n    t.document->>'name' AS task_name,\n    u.id AS user_id,\n    u.document->>'name' AS user_name,\n    d.id AS deal_id,\n    d.document->>'name' AS deal_name\nFROM \n    public.tasks t\nJOIN \n    public.users u ON t.document->>'user' = u.id\nJOIN \n    public.deals d ON t.document->>'deal' = d.id",
+    "sql_coverage_passed": true,
+    "result_coverage_passed": false,
+    "error": "no_data_found",
+    "detail": null,
+    "gap": "no_data_found"
+  }
+]
