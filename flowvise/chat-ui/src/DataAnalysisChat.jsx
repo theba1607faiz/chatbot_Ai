@@ -868,7 +868,7 @@ export default function DataAnalysisChat() {
 
       const botMsg = {
         id: uid(), role: "assistant",
-        content: resp.answer || "(No response)",
+        content: resp.answer || (resp.error ? `Error: ${resp.error}${resp.detail ? ` — ${resp.detail}` : ""}` : "(No response)"),
         data: resp.data,
         sources_used: resp.sources_used || [],
         confidence: resp.confidence,
@@ -876,6 +876,8 @@ export default function DataAnalysisChat() {
         agent_time_ms: resp.agent_time_ms,
         query_used: resp.query_used,
         query_plan: resp.query_plan,
+        error: resp.error,
+        detail: resp.detail,
         _userQuery: trimmed,
       };
       const finalMessages = [...nextMessages, botMsg];

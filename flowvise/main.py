@@ -295,6 +295,17 @@ def _repair_sql_known_tables(sql: str) -> str:
     s = re.sub(r"\bpublic\.lead\b", "public.publicleads", s, flags=re.IGNORECASE)
     s = re.sub(r"\bfrom\s+leads\b", "FROM public.publicleads", s, flags=re.IGNORECASE)
     s = re.sub(r"\bfrom\s+lead\b", "FROM public.publicleads", s, flags=re.IGNORECASE)
+    # LLM often hallucinates 'tasks' instead of real table 'createtasks'
+    s = re.sub(r"\bpublic\.tasks\b", "public.createtasks", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bjoin\s+tasks\b", "JOIN public.createtasks", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bfrom\s+tasks\b", "FROM public.createtasks", s, flags=re.IGNORECASE)
+    # LLM sometimes uses 'accounts' instead of 'companies'
+    s = re.sub(r"\bpublic\.accounts\b", "public.companies", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bfrom\s+accounts\b", "FROM public.companies", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bjoin\s+accounts\b", "JOIN public.companies", s, flags=re.IGNORECASE)
+    # LLM sometimes uses 'orders' or 'sales_orders' instead of 'sales'
+    s = re.sub(r"\bpublic\.sales_orders\b", "public.sales", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bpublic\.orders\b", "public.sales", s, flags=re.IGNORECASE)
     return s
 
 
@@ -637,6 +648,500 @@ def _rule_sql_for_query(question: str) -> Optional[str]:
                 f"{jt('firstName')} ILIKE '%{esc}%' OR {jt('lastName')} ILIKE '%{esc}%' "
                 f"OR ({jt('firstName')} || ' ' || {jt('lastName')}) ILIKE '%{esc}%') "
                 "ORDER BY updated_at DESC LIMIT 25"
+            )
+    if "get details for this deal" in q:
+        val = _extract_value_after(question, "get details for this deal")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT id, document, updated_at FROM public.deals "
+                f"WHERE {del_f()} AND ({jt('name')} ILIKE '%{esc}%' OR id = '{esc}') "
+                "ORDER BY updated_at DESC LIMIT 25"
+            )
+    if "get details for this invoice" in q:
+        val = _extract_value_after(question, "get details for this invoice")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT id, document, updated_at FROM public.invoices "
+                f"WHERE {del_f()} AND ({jt('invoice_number')} ILIKE '%{esc}%' OR id = '{esc}') "
+                "ORDER BY updated_at DESC LIMIT 25"
+            )
+
+    # --- Linked data queries (LLM hallucinates column names here without deterministic rules) ---
+    if re.search(r"\btasks?\s+linked\s+to\s+this\s+company\b", q):
+        val = _extract_value_after(question, "company")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT t.id, "
+                f"t.document->>'Task' AS task_title, t.document->>'status' AS status, "
+                f"t.document->>'priority' AS priority, t.document->>'due_date' AS due_date "
+                "FROM public.createtasks t "
+                "JOIN public.companies c ON t.document->>'company' = c.id "
+                f"WHERE {del_f('t')} AND {del_f('c')} "
+                f"AND c.document->>'companyName' ILIKE '%{esc}%' "
+                "ORDER BY t.updated_at DESC"
+            )
+    if re.search(r"\btasks?\s+linked\s+to\s+this\s+deal\b", q):
+        val = _extract_value_after(question, "deal")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT t.id, "
+                f"t.document->>'Task' AS task_title, t.document->>'status' AS status, "
+                f"t.document->>'priority' AS priority, t.document->>'due_date' AS due_date "
+                "FROM public.createtasks t "
+                "JOIN public.deals d ON t.document->>'deal' = d.id "
+                f"WHERE {del_f('t')} AND {del_f('d')} "
+                f"AND (d.document->>'name' ILIKE '%{esc}%' OR d.id = '{esc}') "
+                "ORDER BY t.updated_at DESC"
+            )
+    if re.search(r"\bcontacts?\s+linked\s+to\s+this\s+company\b", q):
+        val = _extract_value_after(question, "company")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT ct.id, "
+                "ct.document->>'firstName' AS first_name, ct.document->>'lastName' AS last_name, "
+                "ct.document->>'email' AS email, ct.document->>'phoneNumber' AS phone, "
+                "ct.document->>'jobTitle' AS job_title "
+                "FROM public.contacts ct "
+                "JOIN public.companies c ON ct.document->>'company' = c.id "
+                f"WHERE {del_f('ct')} AND {del_f('c')} "
+                f"AND c.document->>'companyName' ILIKE '%{esc}%' "
+                "ORDER BY ct.updated_at DESC"
+            )
+    if re.search(r"\bdeals?\s+linked\s+to\s+this\s+company\b", q):
+        val = _extract_value_after(question, "company")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT d.id, "
+                "d.document->>'name' AS deal_name, d.document->>'stage' AS stage, "
+                "(d.document->>'grand_total_in_usd')::numeric AS value_usd, "
+                "d.document->>'closeDate' AS close_date "
+                "FROM public.deals d "
+                "JOIN public.companies c ON d.document->>'company' = c.id "
+                f"WHERE {del_f('d')} AND {del_f('c')} "
+                f"AND c.document->>'companyName' ILIKE '%{esc}%' "
+                "ORDER BY d.updated_at DESC"
+            )
+    if re.search(r"\binvoices?\s+linked\s+to\s+this\s+company\b", q):
+        val = _extract_value_after(question, "company")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT i.id, "
+                "i.document->>'invoice_number' AS invoice_number, "
+                "i.document->>'payment_status' AS payment_status, "
+                "(i.document->>'grandtotal_in_usd')::numeric AS amount_usd, "
+                "i.document->>'invoice_date' AS invoice_date, i.document->>'due_date' AS due_date "
+                "FROM public.invoices i "
+                "JOIN public.companies c ON i.document->>'company' = c.id "
+                f"WHERE {del_f('i')} AND {del_f('c')} "
+                f"AND c.document->>'companyName' ILIKE '%{esc}%' "
+                "ORDER BY i.updated_at DESC"
+            )
+    if re.search(r"\bsales\s+orders?\s+linked\s+to\s+this\s+company\b", q):
+        val = _extract_value_after(question, "company")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT s.id, "
+                "s.document->>'sales_number' AS sales_number, s.document->>'status' AS status, "
+                "(s.document->>'grand_total_in_usd')::numeric AS amount_usd, "
+                "s.document->>'sales_date' AS sales_date "
+                "FROM public.sales s "
+                "JOIN public.companies c ON s.document->>'company' = c.id "
+                f"WHERE {del_f('s')} AND {del_f('c')} "
+                f"AND c.document->>'companyName' ILIKE '%{esc}%' "
+                "ORDER BY s.updated_at DESC"
+            )
+
+    # --- User-scoped queries ---
+    if re.search(r"\bupcoming meetings for this user\b|\bget upcoming meetings for\b", q):
+        val = _extract_value_after(question, "user")
+        if val:
+            esc = val.replace("'", "''")
+            start = jt("start")
+            return (
+                "SELECT m.id, "
+                f"m.document->>'title' AS title, m.document->>'start' AS start_time, "
+                f"m.document->>'end' AS end_time "
+                "FROM public.meetings m "
+                "JOIN public.users u ON m.document->>'owner' = u.id "
+                f"WHERE ({start})::timestamptz >= NOW() "
+                f"AND u.document->>'name' ILIKE '%{esc}%' "
+                "ORDER BY start_time ASC LIMIT 50"
+            )
+    if re.search(r"\ball open tasks for this user\b|\bopen tasks for this user\b", q):
+        val = _extract_value_after(question, "user")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT t.id, "
+                f"t.document->>'Task' AS task_title, t.document->>'status' AS status, "
+                f"t.document->>'priority' AS priority, t.document->>'due_date' AS due_date "
+                "FROM public.createtasks t "
+                "JOIN public.users u ON t.document->>'owner' = u.id "
+                f"WHERE {del_f('t')} "
+                "AND LOWER(t.document->>'status') NOT IN ('done', 'completed', 'closed') "
+                f"AND u.document->>'name' ILIKE '%{esc}%' "
+                "ORDER BY t.document->>'due_date' ASC"
+            )
+    if re.search(r"\btasks due on this date\b", q):
+        val = _extract_value_after(question, "date")
+        if val:
+            esc = val.replace("'", "''")
+            due = jt("due_date")
+            return (
+                "SELECT id, "
+                f"{jt('Task')} AS task_title, {jt('status')} AS status, {jt('priority')} AS priority "
+                "FROM public.createtasks "
+                f"WHERE {del_f()} "
+                + (f"AND DATE({due}) = '{esc}'" if m else f"AND ({due})::date = '{esc}'::date ")
+                + " ORDER BY due_date ASC"
+            )
+    if re.search(r"\bget deals owned by this user\b", q):
+        val = _extract_value_after(question, "user")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT d.id, "
+                "d.document->>'name' AS deal_name, d.document->>'stage' AS stage, "
+                "(d.document->>'grand_total_in_usd')::numeric AS value_usd "
+                "FROM public.deals d "
+                "JOIN public.users u ON d.document->>'owner' = u.id "
+                f"WHERE {del_f('d')} AND u.document->>'name' ILIKE '%{esc}%' "
+                "ORDER BY d.updated_at DESC"
+            )
+    if re.search(r"\bget companies owned by this user\b", q):
+        val = _extract_value_after(question, "user")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT c.id, "
+                "c.document->>'companyName' AS company_name, "
+                "c.document->>'email' AS email, c.document->>'city' AS city "
+                "FROM public.companies c "
+                "JOIN public.users u ON c.document->>'companyOwner' = u.id "
+                f"WHERE {del_f('c')} AND u.document->>'name' ILIKE '%{esc}%' "
+                "ORDER BY c.updated_at DESC"
+            )
+
+    # --- Deal filter queries ---
+    if re.search(r"\bget deals in this stage\b", q):
+        val = _extract_value_after(question, "stage")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT id, "
+                f"{jt('name')} AS deal_name, {jt('stage')} AS stage, "
+                "(document->>'grand_total_in_usd')::numeric AS value_usd, "
+                f"{jt('closeDate')} AS close_date "
+                "FROM public.deals "
+                f"WHERE {del_f()} AND {jt('stage')} ILIKE '%{esc}%' "
+                "ORDER BY updated_at DESC"
+            )
+    if re.search(r"\bget deals closing on this date\b", q):
+        val = _extract_value_after(question, "date")
+        if val:
+            esc = val.replace("'", "''")
+            close = jt("closeDate")
+            return (
+                "SELECT id, "
+                f"{jt('name')} AS deal_name, {jt('stage')} AS stage, "
+                "(document->>'grand_total_in_usd')::numeric AS value_usd "
+                "FROM public.deals "
+                f"WHERE {del_f()} "
+                + (f"AND DATE({close}) = '{esc}'" if m else f"AND ({close})::date = '{esc}'::date")
+                + " ORDER BY updated_at DESC"
+            )
+
+    # --- Invoice filter queries ---
+    if re.search(r"\bget invoices due on this date\b", q):
+        val = _extract_value_after(question, "date")
+        if val:
+            esc = val.replace("'", "''")
+            due = jt("due_date")
+            return (
+                "SELECT id, "
+                f"{jt('invoice_number')} AS invoice_number, {jt('payment_status')} AS payment_status, "
+                "(document->>'grandtotal_in_usd')::numeric AS amount_usd "
+                "FROM public.invoices "
+                f"WHERE {del_f()} "
+                + (f"AND DATE({due}) = '{esc}'" if m else f"AND ({due})::date = '{esc}'::date")
+                + " ORDER BY due_date ASC"
+            )
+    if re.search(r"\bget invoices with status\b", q):
+        val = _extract_value_after(question, "status")
+        if val:
+            esc = val.lower().replace("'", "''")
+            status_map = {
+                "paid": "paid", "unpaid": "draft", "partial": "partial_payment",
+                "draft": "draft", "confirmed": "confirmed", "cancelled": "cancelled", "pending": "draft",
+            }
+            db_status = status_map.get(esc, esc)
+            return (
+                "SELECT id, "
+                f"{jt('invoice_number')} AS invoice_number, {jt('payment_status')} AS payment_status, "
+                "(document->>'grandtotal_in_usd')::numeric AS amount_usd, "
+                f"{jt('due_date')} AS due_date "
+                "FROM public.invoices "
+                f"WHERE {del_f()} AND {jt('payment_status')} = '{db_status}' "
+                "ORDER BY updated_at DESC"
+            )
+    if re.search(r"\bget sales orders with status\b", q):
+        val = _extract_value_after(question, "status")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT id, "
+                f"{jt('sales_number')} AS sales_number, {jt('status')} AS status, "
+                "(document->>'grand_total_in_usd')::numeric AS amount_usd "
+                "FROM public.sales "
+                f"WHERE {del_f()} AND {jt('status')} ILIKE '%{esc}%' "
+                "ORDER BY updated_at DESC"
+            )
+    if re.search(r"\bconfirmed sales orders\b|\bget confirmed sales orders\b", q):
+        return (
+            "SELECT id, "
+            f"{jt('sales_number')} AS sales_number, {jt('status')} AS status, "
+            "(document->>'grand_total_in_usd')::numeric AS amount_usd "
+            "FROM public.sales "
+            f"WHERE {del_f()} AND {jt('status')} = 'Confirm' "
+            "ORDER BY updated_at DESC"
+        )
+    if re.search(r"\bcancelled sales orders\b|\bget cancelled sales orders\b", q):
+        return (
+            "SELECT id, "
+            f"{jt('sales_number')} AS sales_number, {jt('status')} AS status, "
+            "(document->>'grand_total_in_usd')::numeric AS amount_usd "
+            "FROM public.sales "
+            f"WHERE {del_f()} AND {jt('status')} = 'Cancelled' "
+            "ORDER BY updated_at DESC"
+        )
+    if re.search(r"\bdraft sales orders\b|\bget draft sales orders\b", q):
+        return (
+            "SELECT id, "
+            f"{jt('sales_number')} AS sales_number, {jt('status')} AS status, "
+            "(document->>'grand_total_in_usd')::numeric AS amount_usd "
+            "FROM public.sales "
+            f"WHERE {del_f()} AND {jt('status')} = 'Draft' "
+            "ORDER BY updated_at DESC"
+        )
+
+    # --- Company / contact filter queries ---
+    if re.search(r"\bget companies by region\b", q):
+        val = _extract_value_after(question, "region")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT id, "
+                f"{jt('companyName')} AS company_name, {jt('region')} AS region, {jt('city')} AS city "
+                "FROM public.companies "
+                f"WHERE {del_f()} AND {jt('region')} ILIKE '%{esc}%' "
+                "ORDER BY company_name"
+            )
+    if re.search(r"\bget companies by source\b", q):
+        val = _extract_value_after(question, "source")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT c.id, c.document->>'companyName' AS company_name, "
+                "s.document->>'sourceName' AS source_name "
+                "FROM public.companies c "
+                "LEFT JOIN public.sources s ON c.document->>'source' = s.id "
+                f"WHERE {del_f('c')} AND s.document->>'sourceName' ILIKE '%{esc}%' "
+                "ORDER BY company_name"
+            )
+    if re.search(r"\bget contacts by job title\b", q):
+        val = _extract_value_after(question, "title")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT id, "
+                f"{jt('firstName')} AS first_name, {jt('lastName')} AS last_name, "
+                f"{jt('email')} AS email, {jt('jobTitle')} AS job_title "
+                "FROM public.contacts "
+                f"WHERE {del_f()} AND {jt('jobTitle')} ILIKE '%{esc}%' "
+                "ORDER BY last_name"
+            )
+
+    # --- Target/performance queries ---
+    if re.search(r"\bget target details for this user\b", q):
+        val = _extract_value_after(question, "user")
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT t.id, "
+                "t.document->>'month' AS month, t.document->>'year' AS year, "
+                "t.document->>'target' AS target, t.document->>'achieved' AS achieved, "
+                "t.document->>'score' AS score, u.document->>'name' AS user_name "
+                "FROM public.targets t "
+                "JOIN public.users u ON t.document->>'user' = u.id "
+                f"WHERE u.document->>'name' ILIKE '%{esc}%' "
+                "ORDER BY t.document->>'year' DESC, t.document->>'month' DESC"
+            )
+    if re.search(r"\bget target vs achieved for all users\b", q):
+        return (
+            "SELECT u.document->>'name' AS user_name, "
+            "t.document->>'month' AS month, t.document->>'year' AS year, "
+            "t.document->>'target' AS target, t.document->>'achieved' AS achieved, "
+            "t.document->>'score' AS score "
+            "FROM public.targets t "
+            "JOIN public.users u ON t.document->>'user' = u.id "
+            "ORDER BY t.document->>'year' DESC, t.document->>'month' DESC, user_name"
+        )
+
+    # --- Overdue queries ---
+    if re.search(r"\boverdue (payments|invoices)\b|invoice aging\b", q):
+        due = jt("due_date")
+        return (
+            "SELECT c.document->>'companyName' AS company_name, "
+            "i.document->>'invoice_number' AS invoice_number, "
+            "(i.document->>'grandtotal_in_usd')::numeric AS amount_usd, "
+            "(i.document->>'remaining_amount')::numeric AS remaining_usd, "
+            "i.document->>'due_date' AS due_date "
+            "FROM public.invoices i "
+            "JOIN public.companies c ON i.document->>'company' = c.id "
+            f"WHERE {del_f('i')} AND {del_f('c')} "
+            "AND i.document->>'payment_status' NOT IN ('paid', 'cancelled') "
+            + (f"AND DATE({due}) < CURDATE()" if m else f"AND ({due})::date < CURRENT_DATE")
+            + " ORDER BY due_date ASC"
+        )
+
+    # --- Last N contacts ---
+    if re.search(r"\blast\s+(\d+)\s+contacts?\s+details?\b", q):
+        n_match = re.search(r"\blast\s+(\d+)\s+contacts?", q)
+        n = n_match.group(1) if n_match else "5"
+        return (
+            "SELECT id, "
+            f"{jt('firstName')} AS first_name, {jt('lastName')} AS last_name, "
+            f"{jt('email')} AS email, {jt('phoneNumber')} AS phone, "
+            f"{jt('createdAt')} AS created_at "
+            "FROM public.contacts "
+            f"WHERE {del_f()} "
+            f"ORDER BY updated_at DESC LIMIT {n}"
+        )
+
+    # --- Lead not contacted queries ---
+    if re.search(r"\bleads (have not been|not) contacted in 7 days\b", q):
+        last = jt("lastContactedAt")
+        return (
+            "SELECT id, "
+            f"{jt('name')} AS lead_name, {jt('email')} AS email, {last} AS last_contacted_at "
+            "FROM public.publicleads "
+            f"WHERE {del_f()} "
+            + (
+                f"AND (STR_TO_DATE({last}, '%Y-%m-%dT%H:%i:%s') < DATE_SUB(CURDATE(), INTERVAL 7 DAY) OR {last} IS NULL)"
+                if m
+                else f"AND (({last})::timestamptz < NOW() - INTERVAL '7 days' OR {last} IS NULL OR {last} = '')"
+            )
+            + " ORDER BY last_contacted_at ASC"
+        )
+    if re.search(r"\binterested leads for the last 7 days\b", q):
+        created = jt("createdAt")
+        return (
+            "SELECT id, "
+            f"{jt('name')} AS lead_name, {jt('email')} AS email, {jt('leadStatus')} AS lead_status "
+            "FROM public.publicleads "
+            f"WHERE {del_f()} AND {jt('leadStatus')} IN ('Interested', 'Intrested') "
+            + (
+                f"AND STR_TO_DATE({created}, '%Y-%m-%dT%H:%i:%s') >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
+                if m
+                else f"AND ({created})::timestamptz >= NOW() - INTERVAL '7 days'"
+            )
+            + " ORDER BY created_at DESC"
+        )
+
+    # --- Fiscal year revenue ---
+    if re.search(r"\b(total revenue.*fy2025|total revenue.*financial year|total revenue this financial year)\b", q):
+        amount = jt("grandtotal_in_usd")
+        date_col = jt("invoice_date")
+        if m:
+            return (
+                f"SELECT COALESCE(SUM(CAST({amount} AS DECIMAL(18,2))),0) AS total_revenue_usd "
+                "FROM public.invoices "
+                f"WHERE {del_f()} AND {jt('payment_status')} = 'paid' "
+                f"AND STR_TO_DATE({date_col}, '%Y-%m-%d') >= '2024-04-01' "
+                f"AND STR_TO_DATE({date_col}, '%Y-%m-%d') < '2025-04-01'"
+            )
+        return (
+            f"SELECT COALESCE(SUM(({amount})::numeric),0) AS total_revenue_usd "
+            "FROM public.invoices "
+            f"WHERE {del_f()} AND {jt('payment_status')} = 'paid' "
+            "AND (document->>'invoice_date')::timestamptz >= '2024-04-01' "
+            "AND (document->>'invoice_date')::timestamptz < '2025-04-01'"
+        )
+
+    # --- Lost deals ---
+    if re.search(r"\b(opportunities lost in|lost deals)\b", q):
+        close = jt("closeDate")
+        month_match = re.search(r"\b(january|february|march|april|may|june|july|august|september|october|november|december)\b", q)
+        quarter_match = re.search(r"\blast quarter\b", q)
+        extra_filter = ""
+        if month_match:
+            month_num = {
+                "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+                "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+            }.get(month_match.group(1), 0)
+            if month_num:
+                extra_filter = (
+                    f"AND MONTH(STR_TO_DATE({close}, '%Y-%m-%dT%H:%i:%s')) = {month_num} "
+                    if m else
+                    f"AND EXTRACT(MONTH FROM ({close})::timestamptz) = {month_num} "
+                )
+        elif quarter_match:
+            extra_filter = (
+                f"AND STR_TO_DATE({close}, '%Y-%m-%dT%H:%i:%s') >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 QUARTER), '%Y-%m-01') "
+                if m else
+                f"AND ({close})::timestamptz >= date_trunc('quarter', CURRENT_DATE - INTERVAL '3 months') "
+                f"AND ({close})::timestamptz < date_trunc('quarter', CURRENT_DATE) "
+            )
+        return (
+            "SELECT id, "
+            f"{jt('name')} AS deal_name, {jt('stage')} AS stage, "
+            "(document->>'grand_total_in_usd')::numeric AS value_usd, "
+            f"{close} AS close_date "
+            "FROM public.deals "
+            f"WHERE {del_f()} AND {jt('stage')} = 'Closed Lost' "
+            f"{extra_filter}"
+            "ORDER BY close_date DESC"
+        )
+
+    # --- Top performing sales owners ---
+    if re.search(r"\btop performing sales owners?\b", q):
+        return (
+            "SELECT u.document->>'name' AS sales_owner, "
+            "COUNT(i.id)::bigint AS paid_invoice_count, "
+            "COALESCE(SUM((i.document->>'grandtotal_in_usd')::numeric), 0) AS total_revenue_usd "
+            "FROM public.invoices i "
+            "JOIN public.users u ON i.document->>'invoiceOwner' = u.id "
+            f"WHERE {del_f('i')} AND i.document->>'payment_status' = 'paid' "
+            "GROUP BY u.document->>'name' "
+            "ORDER BY total_revenue_usd DESC LIMIT 10"
+        )
+
+    # --- Who is / person lookup ---
+    if re.search(r"\bwho is\b", q):
+        val = re.sub(r".*\bwho is\b\s*", "", q, flags=re.IGNORECASE).strip()
+        if val:
+            esc = val.replace("'", "''")
+            return (
+                "SELECT id, document->>'companyName' AS name, document->>'email' AS email, "
+                "document->>'city' AS city, 'company' AS record_type "
+                "FROM public.companies "
+                f"WHERE {del_f()} AND document->>'companyName' ILIKE '%{esc}%' "
+                "UNION ALL "
+                "SELECT id, "
+                "(document->>'firstName' || ' ' || document->>'lastName') AS name, "
+                "document->>'email' AS email, document->>'city' AS city, 'contact' AS record_type "
+                "FROM public.contacts "
+                f"WHERE {del_f()} AND ("
+                f"document->>'firstName' ILIKE '%{esc}%' OR document->>'lastName' ILIKE '%{esc}%') "
+                "LIMIT 10"
             )
 
     return None
