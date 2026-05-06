@@ -12,6 +12,24 @@ parameters embedded in natural language:
   "show me pending tasks for Alice"  → entity=Alice, status=pending, intent=tasks
   "FY2025 sales performance"         → fy_start=2024-04-01, fy_end=2025-03-31
 
+SEMANTIC EXPANSION LAYER (v2):
+  The parser now detects unmapped / colloquial business terms and rewrites them
+  to their real database equivalents BEFORE SQL generation.  This prevents the
+  LLM from producing queries that return 0 rows simply because the user used
+  natural language that does not literally match an enum value.
+
+  Examples:
+    "unpaid invoices"      → payment_status IN ('draft','confirmed','partial_payment')
+    "outstanding invoices" → payment_status IN ('draft','confirmed','partial_payment')
+    "overdue invoices"     → pending invoices where due_date < TODAY
+    "won deals"            → stage = 'Closed Won'
+    "lost deals"           → stage = 'Closed Lost'
+    "open/active deals"    → dealWonAt IS NULL AND dealLostAt IS NULL
+    "new leads"            → publicleads or leadStatus='Intrested'
+    "converted leads"      → leadStatus='Converted to Deal'
+    "cancelled orders"     → sales.status = 'cancelled'
+    "not interested leads" → leadStatus='Lost'
+
 Usage:
     from intent_parser import parse_intent, sql_date_filter
 
@@ -64,6 +82,415 @@ INDIA_FY_QUARTER_END   = {1: 6, 2: 9, 3: 12, 4: 3}
 
 
 # ---------------------------------------------------------------------------
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║           SEMANTIC EXPANSION LAYER — core of v2 enhancement         ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+#
+# Maps every colloquial / synonym term a user might say to the real
+# database constraint that should be applied.
+#
+# Structure:
+#   key   → canonical internal name for this expansion
+#   value:
+#     patterns        → list of regex patterns that trigger this rule
+#     sql_hint        → the actual SQL fragment to inject into LLM context
+#     status_values   → machine-readable resolved enum values (for _extract_status)
+#     note_to_llm     → plain-English clarification injected into enriched_question
+#     intent_override → optionally force intent_class to this value
+#     context_needed  → list of intents this expansion only applies to (None = always)
+#     overdue_flag    → True when the expansion also requires a date < TODAY check
+# ---------------------------------------------------------------------------
+
+SEMANTIC_EXPANSIONS: list[dict] = [
+
+    # ── INVOICE STATUS ALIASES ──────────────────────────────────────────
+    {
+        "key": "unpaid_invoices",
+        "patterns": [r"\bunpaid\b"],
+        "context_needed": ["invoices", "revenue", None],
+        "status_values": ["draft", "confirmed", "partial_payment"],
+        "sql_hint": (
+            "document->>'payment_status' IN ('draft','confirmed','partial_payment')"
+        ),
+        "note_to_llm": (
+            "The user said 'unpaid'. In this database there is NO 'unpaid' status. "
+            "Unpaid invoices are those with payment_status IN ('draft','confirmed','partial_payment'). "
+            "Do NOT filter payment_status = 'unpaid' — that field value does not exist and returns 0 rows."
+        ),
+    },
+    {
+        "key": "outstanding_invoices",
+        "patterns": [r"\boutstanding\b"],
+        "context_needed": ["invoices", "revenue", None],
+        "status_values": ["draft", "confirmed", "partial_payment"],
+        "sql_hint": (
+            "document->>'payment_status' IN ('draft','confirmed','partial_payment')"
+        ),
+        "note_to_llm": (
+            "The user said 'outstanding'. Outstanding invoices = payment_status IN "
+            "('draft','confirmed','partial_payment'). These are invoices not yet fully paid."
+        ),
+    },
+    {
+        "key": "overdue_invoices",
+        "patterns": [r"\boverdue\b"],
+        "context_needed": ["invoices", "revenue", None],
+        "status_values": ["draft", "confirmed", "partial_payment"],
+        "overdue_flag": True,
+        "sql_hint": (
+            "document->>'payment_status' IN ('draft','confirmed','partial_payment') "
+            "AND (document->>'due_date')::date < CURRENT_DATE"
+        ),
+        "note_to_llm": (
+            "The user said 'overdue'. Overdue invoices = pending invoices "
+            "(payment_status IN ('draft','confirmed','partial_payment')) "
+            "where due_date < TODAY. Apply BOTH the status filter AND the date condition."
+        ),
+    },
+    {
+        "key": "pending_invoices",
+        "patterns": [r"\bpending\s+invoice", r"\binvoice.*\bpending\b"],
+        "context_needed": ["invoices"],
+        "status_values": ["draft", "confirmed", "partial_payment"],
+        "sql_hint": (
+            "document->>'payment_status' IN ('draft','confirmed','partial_payment')"
+        ),
+        "note_to_llm": (
+            "'Pending invoice' = payment_status IN ('draft','confirmed','partial_payment'). "
+            "RULE 32 in the query rules file."
+        ),
+    },
+    {
+        "key": "partially_paid_invoices",
+        "patterns": [r"\bpartially\s+paid\b", r"\bpart\s+paid\b", r"\bpart-paid\b"],
+        "context_needed": ["invoices"],
+        "status_values": ["partial_payment"],
+        "sql_hint": "document->>'payment_status' = 'partial_payment'",
+        "note_to_llm": (
+            "'Partially paid' = payment_status = 'partial_payment'. "
+            "There is no 'part_paid' value; use 'partial_payment' exactly."
+        ),
+    },
+    {
+        "key": "voided_invoices",
+        "patterns": [r"\bvoided?\b", r"\bnull(ified|ify)?\b"],
+        "context_needed": ["invoices"],
+        "status_values": ["cancelled"],
+        "sql_hint": "document->>'payment_status' = 'cancelled'",
+        "note_to_llm": (
+            "'Voided' or 'nullified' invoice = payment_status = 'cancelled'."
+        ),
+    },
+    {
+        "key": "not_paid_invoices",
+        "patterns": [r"\bnot\s+paid\b", r"\bhaven'?t\s+paid\b", r"\bdue\s+invoices?\b"],
+        "context_needed": ["invoices", "revenue", None],
+        "status_values": ["draft", "confirmed", "partial_payment"],
+        "sql_hint": (
+            "document->>'payment_status' IN ('draft','confirmed','partial_payment')"
+        ),
+        "note_to_llm": (
+            "'Not paid' or 'due invoices' = payment_status IN ('draft','confirmed','partial_payment'). "
+            "There is no literal 'not paid' enum — use this IN clause."
+        ),
+    },
+
+    # ── DEAL STAGE ALIASES ──────────────────────────────────────────────
+    {
+        "key": "won_deals",
+        "patterns": [r"\bwon\s+deals?\b", r"\bdeals?\s+won\b", r"\bclosed\s+won\b"],
+        "context_needed": ["deals"],
+        "status_values": ["Closed Won"],
+        "sql_hint": "document->>'stage' = 'Closed Won'",
+        "note_to_llm": (
+            "Won deals = stage = 'Closed Won' (Title Case, exact). "
+            "Do NOT use 'won', 'Won', or 'closed_won'."
+        ),
+    },
+    {
+        "key": "lost_deals",
+        "patterns": [r"\blost\s+deals?\b", r"\bdeals?\s+lost\b", r"\bclosed\s+lost\b"],
+        "context_needed": ["deals"],
+        "status_values": ["Closed Lost"],
+        "sql_hint": "document->>'stage' = 'Closed Lost'",
+        "note_to_llm": (
+            "Lost deals = stage = 'Closed Lost' (Title Case, exact)."
+        ),
+    },
+    {
+        "key": "open_deals",
+        "patterns": [r"\bopen\s+deals?\b", r"\bactive\s+deals?\b", r"\bin.progress\s+deals?\b",
+                     r"\bdeals?\s+in\s+progress\b", r"\bongoing\s+deals?\b"],
+        "context_needed": ["deals"],
+        "status_values": [],
+        "sql_hint": (
+            "(document->>'dealWonAt' IS NULL OR document->>'dealWonAt' = '') "
+            "AND (document->>'dealLostAt' IS NULL OR document->>'dealLostAt' = '') "
+            "AND document->>'stage' NOT IN ('Closed Won','Closed Lost')"
+        ),
+        "note_to_llm": (
+            "Open / active deals = dealWonAt is null/empty AND dealLostAt is null/empty "
+            "AND stage NOT IN ('Closed Won','Closed Lost'). RULE 04."
+        ),
+    },
+    {
+        "key": "stuck_deals",
+        "patterns": [r"\bstuck\s+deals?\b", r"\bstale\s+deals?\b", r"\bno.?movement\s+deals?\b"],
+        "context_needed": ["deals"],
+        "status_values": [],
+        "sql_hint": (
+            "(document->>'dealWonAt' IS NULL OR document->>'dealWonAt' = '') "
+            "AND (document->>'dealLostAt' IS NULL OR document->>'dealLostAt' = '') "
+            "AND updated_at < NOW() - INTERVAL '7 days'"
+        ),
+        "note_to_llm": (
+            "Stuck deals = open deals where updated_at < NOW() - 7 days. RULE 24."
+        ),
+    },
+    {
+        "key": "proposal_deals",
+        "patterns": [r"\bproposal\s+stage\b", r"\bin\s+proposal\b", r"\bproposed\s+deals?\b"],
+        "context_needed": ["deals"],
+        "status_values": ["Quotation Sent", "Negotiation", "Analysis - To be Quoted"],
+        "sql_hint": (
+            "document->>'stage' IN ('Quotation Sent','Negotiation','Analysis - To be Quoted')"
+        ),
+        "note_to_llm": (
+            "'Proposal' stage maps to Quotation Sent, Negotiation, or Analysis - To be Quoted."
+        ),
+    },
+
+    # ── LEAD STATUS ALIASES ─────────────────────────────────────────────
+    {
+        "key": "converted_leads",
+        "patterns": [r"\bconverted\s+leads?\b", r"\bleads?\s+converted\b"],
+        "context_needed": ["leads", "companies"],
+        "status_values": ["Converted to Deal"],
+        "sql_hint": "document->>'leadStatus' = 'Converted to Deal'",
+        "note_to_llm": (
+            "Converted leads = leadStatus = 'Converted to Deal' (exact case)."
+        ),
+    },
+    {
+        "key": "new_leads",
+        "patterns": [r"\bnew\s+leads?\b", r"\bfresh\s+leads?\b"],
+        "context_needed": ["leads"],
+        "status_values": ["Intrested"],
+        "sql_hint": "document->>'leadStatus' IN ('Intrested','Interested')",
+        "note_to_llm": (
+            "New/fresh leads = leadStatus = 'Intrested' (note legacy typo — stored as 'Intrested', "
+            "not 'Interested'). RULE 13."
+        ),
+    },
+    {
+        "key": "lost_leads",
+        "patterns": [r"\blost\s+leads?\b", r"\bleads?\s+lost\b", r"\bnot\s+interested\s+leads?\b",
+                     r"\buninterested\s+leads?\b"],
+        "context_needed": ["leads"],
+        "status_values": ["Lost"],
+        "sql_hint": "document->>'leadStatus' = 'Lost'",
+        "note_to_llm": (
+            "Lost / not-interested leads = leadStatus = 'Lost'."
+        ),
+    },
+    {
+        "key": "nurturing_leads",
+        "patterns": [r"\bnurturing\s+leads?\b", r"\bleads?\s+(in\s+)?nurturing\b",
+                     r"\bwarm\s+leads?\b"],
+        "context_needed": ["leads"],
+        "status_values": ["Nurturing"],
+        "sql_hint": "document->>'leadStatus' = 'Nurturing'",
+        "note_to_llm": (
+            "Nurturing / warm leads = leadStatus = 'Nurturing'."
+        ),
+    },
+
+    # ── SALES ORDER STATUS ALIASES ──────────────────────────────────────
+    {
+        "key": "cancelled_orders",
+        "patterns": [r"\bcancell?ed\s+(sales\s+)?orders?\b",
+                     r"\b(sales\s+)?orders?\s+cancell?ed\b"],
+        "context_needed": ["sales_orders"],
+        "status_values": ["cancelled"],
+        "sql_hint": "document->>'status' = 'cancelled'",
+        "note_to_llm": (
+            "Cancelled sales orders = status = 'cancelled' (lowercase)."
+        ),
+    },
+    {
+        "key": "confirmed_orders",
+        "patterns": [r"\bconfirmed\s+(sales\s+)?orders?\b",
+                     r"\b(sales\s+)?orders?\s+confirmed\b"],
+        "context_needed": ["sales_orders"],
+        "status_values": ["confirmed"],
+        "sql_hint": "document->>'status' = 'confirmed'",
+        "note_to_llm": (
+            "Confirmed sales orders = status = 'confirmed' (lowercase)."
+        ),
+    },
+
+    # ── TASK STATUS ALIASES ─────────────────────────────────────────────
+    {
+        "key": "open_tasks",
+        "patterns": [r"\bopen\s+tasks?\b", r"\bincomplete\s+tasks?\b",
+                     r"\bunfinished\s+tasks?\b", r"\bnot\s+done\s+tasks?\b"],
+        "context_needed": ["tasks"],
+        "status_values": ["Pending"],
+        "sql_hint": "document->>'status' = 'Pending'",
+        "note_to_llm": (
+            "Open / incomplete tasks = status = 'Pending'. "
+            "Task status values are only 'Pending' or 'Completed'. RULE 18."
+        ),
+    },
+    {
+        "key": "done_tasks",
+        "patterns": [r"\bdone\s+tasks?\b", r"\bfinished\s+tasks?\b",
+                     r"\bclos(ed|ing)\s+tasks?\b", r"\btasks?\s+(that are\s+)?done\b"],
+        "context_needed": ["tasks"],
+        "status_values": ["Completed"],
+        "sql_hint": "document->>'status' = 'Completed'",
+        "note_to_llm": (
+            "Done / finished / closed tasks = status = 'Completed'. RULE 18."
+        ),
+    },
+
+    # ── COMPANY / CUSTOMER TYPE ALIASES ─────────────────────────────────
+    {
+        "key": "prospect_companies",
+        "patterns": [r"\bprospects?\b(?!\s+lead)", r"\bpotential\s+customers?\b"],
+        "context_needed": ["companies"],
+        "status_values": ["Prospect"],
+        "sql_hint": "document->>'type' = 'Prospect'",
+        "note_to_llm": (
+            "Prospect companies = type = 'Prospect'. "
+            "Company type values: Prospect, Partner, Reseller, Vendor, Other. RULE 17."
+        ),
+    },
+    {
+        "key": "won_customers",
+        "patterns": [r"\bwon\s+customers?\b", r"\bconverted\s+customers?\b",
+                     r"\bactual\s+customers?\b"],
+        "context_needed": ["companies"],
+        "status_values": [],
+        "sql_hint": (
+            "document->>'leadWonAt' IS NOT NULL AND document->>'leadWonAt' != ''"
+        ),
+        "note_to_llm": (
+            "Won / converted customers = companies where leadWonAt is set (not null/empty). RULE 11."
+        ),
+    },
+
+    # ── OUTREACH STATUS ALIASES ─────────────────────────────────────────
+    {
+        "key": "not_contacted_outreach",
+        "patterns": [r"\bnot\s+contacted\b", r"\buncontacted\b"],
+        "context_needed": ["outreach"],
+        "status_values": ["Not Contacted"],
+        "sql_hint": "document->>'status' = 'Not Contacted'",
+        "note_to_llm": (
+            "Not contacted outreach = status = 'Not Contacted' (exact). RULE 15."
+        ),
+    },
+    {
+        "key": "converted_outreach",
+        "patterns": [r"\bconverted\s+outreach\b", r"\boutreach.*converted\b"],
+        "context_needed": ["outreach"],
+        "status_values": ["Converted to Deal"],
+        "sql_hint": "document->>'status' = 'Converted to Deal'",
+        "note_to_llm": (
+            "Converted outreach = status = 'Converted to Deal'. RULE 15."
+        ),
+    },
+
+    # ── REVENUE / FINANCIAL ALIASES ──────────────────────────────────────
+    {
+        "key": "unpaid_revenue",
+        "patterns": [r"\bunpaid\s+revenue\b", r"\bunpaid\s+amount\b",
+                     r"\bunpaid\s+balance\b", r"\bunpaid\s+total\b"],
+        "context_needed": ["invoices", "revenue", None],
+        "status_values": ["draft", "confirmed", "partial_payment"],
+        "sql_hint": (
+            "document->>'payment_status' IN ('draft','confirmed','partial_payment')"
+        ),
+        "note_to_llm": (
+            "Unpaid revenue / unpaid balance = sum of grandtotal_in_usd for invoices where "
+            "payment_status IN ('draft','confirmed','partial_payment'). "
+            "Do NOT use payment_status = 'unpaid' — that value does not exist."
+        ),
+    },
+    {
+        "key": "collected_revenue",
+        "patterns": [r"\bcollected\b", r"\bactual\s+revenue\b", r"\brealized\s+revenue\b",
+                     r"\bcash\s+collected\b"],
+        "context_needed": ["revenue", "invoices"],
+        "status_values": ["paid"],
+        "sql_hint": "document->>'payment_status' = 'paid'",
+        "note_to_llm": (
+            "Collected / realized / actual revenue = paid invoices (payment_status = 'paid'). "
+            "Use grandtotal_in_usd for USD amounts."
+        ),
+    },
+]
+
+# Pre-compile patterns once at import time for speed
+for _exp in SEMANTIC_EXPANSIONS:
+    _exp["_compiled"] = [re.compile(p, re.IGNORECASE) for p in _exp["patterns"]]
+
+
+# ---------------------------------------------------------------------------
+# Semantic expansion public functions
+# ---------------------------------------------------------------------------
+
+def detect_semantic_expansions(question: str, intent_class: str | None = None) -> list[dict]:
+    """
+    Return all SEMANTIC_EXPANSIONS that match the user question.
+
+    Only returns expansions whose context_needed is compatible with the
+    detected intent_class (or is None, meaning universal).
+    """
+    q = question.lower()
+    matched: list[dict] = []
+    for exp in SEMANTIC_EXPANSIONS:
+        ctx = exp.get("context_needed")
+        if ctx and intent_class and intent_class not in ctx and None not in ctx:
+            continue
+        if any(p.search(q) for p in exp["_compiled"]):
+            matched.append(exp)
+    return matched
+
+
+def build_expansion_note(expansions: list[dict]) -> str:
+    """Build a plain-English enrichment block to inject into the LLM prompt."""
+    if not expansions:
+        return ""
+    lines = [
+        "\n\n[SEMANTIC EXPANSION — read carefully before writing SQL]",
+        "The user's question contains terms that do NOT literally exist as enum values in the database.",
+        "Use the following mappings EXACTLY when generating SQL. Do NOT use the user's original words as filter values.",
+    ]
+    for exp in expansions:
+        lines.append(f"\n• Expansion: {exp['key']}")
+        lines.append(f"  SQL constraint: {exp['sql_hint']}")
+        lines.append(f"  Reason: {exp['note_to_llm']}")
+    lines.append("\nApply all constraints above in the WHERE clause.")
+    return "\n".join(lines)
+
+
+def resolve_status_from_expansions(expansions: list[dict]) -> str | None:
+    """
+    Return the first concrete status string from matched expansions.
+    Returns the first single value (for backward compat with status_filter field).
+    """
+    for exp in expansions:
+        vals = exp.get("status_values", [])
+        if vals and isinstance(vals, list) and len(vals) == 1:
+            return vals[0]
+        elif vals and isinstance(vals, list):
+            return vals[0]  # first value as primary
+    return None
+
+
+# ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------
 
@@ -105,16 +532,20 @@ class ParsedIntent:
     owner_name: Optional[str] = None
     technology: Optional[str] = None
 
-    # Enriched question to pass to LLM — adds explicit dates/context
+    # Enriched question to pass to LLM — adds explicit dates/context + semantic expansions
     enriched_question: Optional[str] = None
 
     # True when the question contains an unresolved ambiguous term
     is_ambiguous: bool = False
     ambiguity_note: str = ""
 
+    # NEW in v2: semantic expansion results
+    semantic_expansions: list[dict] = field(default_factory=list)
+    expansion_sql_hints: list[str] = field(default_factory=list)  # ready-to-use SQL fragments
+
 
 # ---------------------------------------------------------------------------
-# Core parser
+# Core parser helpers
 # ---------------------------------------------------------------------------
 
 def _current_year() -> int:
@@ -213,7 +644,6 @@ def _extract_time_filter(q: str) -> Optional[TimeFilter]:
 
     if re.search(r"\bthis\s+month\b", q):
         start = today.replace(day=1)
-        # last day = first day of next month minus 1
         if today.month == 12:
             end = date(today.year + 1, 1, 1) - timedelta(days=1)
         else:
@@ -233,12 +663,11 @@ def _extract_time_filter(q: str) -> Optional[TimeFilter]:
             lm_year, lm_month = today.year - 1, 12
         else:
             lm_year, lm_month = today.year, today.month - 1
-        if lm_month == 12:
-            lm_end_year, lm_end_month = lm_year + 1, 1
-        else:
-            lm_end_year, lm_end_month = lm_year, lm_month + 1
         start = date(lm_year, lm_month, 1)
-        end = date(lm_end_year, lm_end_month, 1) - timedelta(days=1)
+        if lm_month == 12:
+            end = date(lm_year, 12, 31)
+        else:
+            end = date(lm_year, lm_month + 1, 1) - timedelta(days=1)
         return TimeFilter(
             filter_type="relative",
             relative="last_month",
@@ -249,10 +678,45 @@ def _extract_time_filter(q: str) -> Optional[TimeFilter]:
             description=f"last month ({MONTH_NAME[lm_month]} {lm_year})",
         )
 
+    if re.search(r"\bthis\s+quarter\b", q):
+        current_q = (today.month - 1) // 3 + 1
+        qs = QUARTER_MONTH_START[current_q]
+        qe = QUARTER_MONTH_END[current_q]
+        if qe == 12:
+            end = date(cy, 12, 31)
+        else:
+            end = date(cy, qe + 1, 1) - timedelta(days=1)
+        return TimeFilter(
+            filter_type="quarter",
+            quarter=current_q,
+            year=cy,
+            start_date=date(cy, qs, 1).isoformat(),
+            end_date=end.isoformat(),
+            description=f"this quarter (Q{current_q} {cy})",
+        )
+
+    if re.search(r"\blast\s+quarter\b", q):
+        current_q = (today.month - 1) // 3 + 1
+        prev_q = 4 if current_q == 1 else current_q - 1
+        prev_yr = cy - 1 if current_q == 1 else cy
+        qs = QUARTER_MONTH_START[prev_q]
+        qe = QUARTER_MONTH_END[prev_q]
+        if qe == 12:
+            end = date(prev_yr, 12, 31)
+        else:
+            end = date(prev_yr, qe + 1, 1) - timedelta(days=1)
+        return TimeFilter(
+            filter_type="quarter",
+            quarter=prev_q,
+            year=prev_yr,
+            start_date=date(prev_yr, qs, 1).isoformat(),
+            end_date=end.isoformat(),
+            description=f"last quarter (Q{prev_q} {prev_yr})",
+        )
+
     if re.search(r"\bthis\s+year\b", q):
         return TimeFilter(
             filter_type="year",
-            relative="this_year",
             year=cy,
             start_date=f"{cy}-01-01",
             end_date=f"{cy}-12-31",
@@ -260,78 +724,38 @@ def _extract_time_filter(q: str) -> Optional[TimeFilter]:
         )
 
     if re.search(r"\blast\s+year\b", q):
-        ly = cy - 1
+        prev_yr = cy - 1
         return TimeFilter(
             filter_type="year",
-            relative="last_year",
-            year=ly,
-            start_date=f"{ly}-01-01",
-            end_date=f"{ly}-12-31",
-            description=f"last year ({ly})",
+            year=prev_yr,
+            start_date=f"{prev_yr}-01-01",
+            end_date=f"{prev_yr}-12-31",
+            description=f"last year ({prev_yr})",
         )
 
-    if re.search(r"\bthis\s+quarter\b", q):
-        qnum = (today.month - 1) // 3 + 1
-        qs = QUARTER_MONTH_START[qnum]
-        qe = QUARTER_MONTH_END[qnum]
-        if qe == 12:
-            end = date(cy, 12, 31)
-        else:
-            end = date(cy, qe + 1, 1) - timedelta(days=1)
-        return TimeFilter(
-            filter_type="quarter",
-            quarter=qnum,
-            year=cy,
-            start_date=date(cy, qs, 1).isoformat(),
-            end_date=end.isoformat(),
-            description=f"this quarter (Q{qnum} {cy})",
-        )
-
-    if re.search(r"\blast\s+quarter\b", q):
-        qnum = (today.month - 1) // 3 + 1
-        pq = qnum - 1 if qnum > 1 else 4
-        py = cy if qnum > 1 else cy - 1
-        qs = QUARTER_MONTH_START[pq]
-        qe = QUARTER_MONTH_END[pq]
-        if qe == 12:
-            end = date(py, 12, 31)
-        else:
-            end = date(py, qe + 1, 1) - timedelta(days=1)
-        return TimeFilter(
-            filter_type="quarter",
-            quarter=pq,
-            year=py,
-            start_date=date(py, qs, 1).isoformat(),
-            end_date=end.isoformat(),
-            description=f"last quarter (Q{pq} {py})",
-        )
-
-    if re.search(r"\blast\s+6\s+months?\b", q):
-        start = (today - timedelta(days=182)).replace(day=1)
+    # "last N days/weeks/months"
+    m_last_n = re.search(r"\blast\s+(\d+)\s+(days?|weeks?|months?)\b", q)
+    if m_last_n:
+        n = int(m_last_n.group(1))
+        unit = m_last_n.group(2).rstrip("s")
+        if unit == "day":
+            start = today - timedelta(days=n)
+        elif unit == "week":
+            start = today - timedelta(weeks=n)
+        else:  # month
+            # Approximate: n * 30 days
+            start = today - timedelta(days=n * 30)
         return TimeFilter(
             filter_type="range",
             start_date=start.isoformat(),
             end_date=today.isoformat(),
-            description="last 6 months",
+            description=f"last {n} {m_last_n.group(2)}",
         )
 
-    if re.search(r"\blast\s+(\d+)\s+days?\b", q):
-        m = re.search(r"\blast\s+(\d+)\s+days?\b", q)
-        n = int(m.group(1))
-        start = (today - timedelta(days=n)).isoformat()
-        return TimeFilter(
-            filter_type="range",
-            start_date=start,
-            end_date=today.isoformat(),
-            description=f"last {n} days",
-        )
-
-    # --- Financial year (Indian) ---
+    # --- Financial year ---
     fy = _extract_financial_year(q)
     if fy:
-        # Extract label from q
-        m = re.search(r"\bfy\s*(\d{4})\b", q)
-        label = f"FY{m.group(1)}" if m else "this financial year"
+        label = f"financial year {fy[0][:4]}-{fy[1][2:4]}"
         return TimeFilter(
             filter_type="financial_year",
             start_date=fy[0],
@@ -432,8 +856,21 @@ def _extract_metric(q: str) -> Optional[str]:
     return None
 
 
-def _extract_status(q: str) -> Optional[str]:
-    """Extract status/stage value if present in the question."""
+def _extract_status(q: str, expansions: list[dict] | None = None) -> Optional[str]:
+    """
+    Extract status/stage value if present in the question.
+
+    v2: Checks semantic expansions FIRST so that colloquial terms like
+    'unpaid', 'won deals', 'open tasks' are resolved before falling through
+    to the old literal keyword checks.
+    """
+    # --- SEMANTIC EXPANSION RESOLUTION (new in v2) ---
+    if expansions:
+        resolved = resolve_status_from_expansions(expansions)
+        if resolved:
+            return resolved
+
+    # --- Original literal keyword checks (unchanged) ---
     # Deal stages
     if re.search(r"\bclosed\s+won\b", q):
         return "Closed Won"
@@ -475,7 +912,14 @@ def parse_intent(question: str) -> ParsedIntent:
     Extract structured intent from a natural language question.
 
     Returns a ParsedIntent with time_filter, intent_class, entity references,
-    and an enriched_question suitable for injecting into LLM prompts.
+    semantic expansions, and an enriched_question suitable for injecting into
+    LLM prompts.
+
+    v2 changes:
+    - Runs semantic expansion BEFORE status extraction so colloquial terms
+      resolve to real enum values.
+    - Attaches expansion SQL hints to ParsedIntent for use by deterministic
+      SQL builders and LLM prompt injection.
     """
     q = _normalize(question)
     pi = ParsedIntent(raw_question=question)
@@ -484,7 +928,13 @@ def parse_intent(question: str) -> ParsedIntent:
     pi.time_filter = _extract_time_filter(q)
     pi.metric = _extract_metric(q)
     pi.top_n = _extract_top_n(q)
-    pi.status_filter = _extract_status(q)
+
+    # ── SEMANTIC EXPANSION (v2 core) ──────────────────────────────────
+    pi.semantic_expansions = detect_semantic_expansions(question, pi.intent_class)
+    pi.expansion_sql_hints = [exp["sql_hint"] for exp in pi.semantic_expansions]
+
+    # Status extraction now uses expansions as a priority resolver
+    pi.status_filter = _extract_status(q, pi.semantic_expansions)
 
     # Build enriched question for LLM fallback
     enrichments: list[str] = []
@@ -499,10 +949,16 @@ def parse_intent(question: str) -> ParsedIntent:
     if pi.top_n:
         enrichments.append(f"[Top N: {pi.top_n}]")
 
+    # Inject expansion notes for the LLM — this is the key hallucination-prevention step
+    expansion_block = build_expansion_note(pi.semantic_expansions)
+
     if enrichments:
         pi.enriched_question = question + "\n\nExtracted context:\n" + "\n".join(enrichments)
     else:
         pi.enriched_question = question
+
+    if expansion_block:
+        pi.enriched_question += expansion_block
 
     return pi
 
@@ -557,3 +1013,27 @@ def human_time_description(tf: Optional[TimeFilter]) -> str:
     if tf is None:
         return "all time"
     return tf.description or "specified period"
+
+
+# ---------------------------------------------------------------------------
+# Convenience: build a WHERE-clause snippet from all expansion hints
+# (for use in deterministic SQL builders that bypass the LLM entirely)
+# ---------------------------------------------------------------------------
+
+def sql_expansion_filters(pi: ParsedIntent, indent: str = "  ") -> str:
+    """
+    Return a multi-line SQL WHERE fragment for all detected expansions.
+
+    Each hint is emitted as a separate AND clause.  The result is ready to
+    be appended directly to a WHERE clause that already contains the
+    soft-delete filter.
+
+    Example:
+        AND document->>'payment_status' IN ('draft','confirmed','partial_payment')
+    """
+    if not pi.expansion_sql_hints:
+        return ""
+    lines = []
+    for hint in pi.expansion_sql_hints:
+        lines.append(f"{indent}AND {hint}")
+    return "\n".join(lines)
