@@ -35,6 +35,24 @@ from crm_training import (
 )
 
 try:
+    from intent_parser import parse_intent, sql_date_filter, human_time_description, ParsedIntent
+except ImportError:
+    def parse_intent(q: str):           # type: ignore[misc]
+        class _P:
+            raw_question = q
+            intent_class = None
+            time_filter = None
+            enriched_question = q
+            metric = None
+            top_n = None
+            status_filter = None
+        return _P()
+    def sql_date_filter(tf, field, cast="date", indent="  ") -> str:  # type: ignore[misc]
+        return ""
+    def human_time_description(tf) -> str:  # type: ignore[misc]
+        return "all time"
+
+try:
     from business_definitions import (
         is_question_ambiguous,
         get_clarification_prompt,
@@ -430,11 +448,18 @@ def _rule_sql_for_query(question: str) -> Optional[str]:
     """
     Deterministic SQL overrides for high-frequency CRM intents from queries.txt.
     Falls back to LLM when no pattern matches.
+
+    Now uses intent_parser to extract temporal context so queries like
+    "total revenue of january" or "deals closed in Q2" work correctly.
     """
     q = " ".join(question.lower().split())
     m = _is_mysql_mode()
     jt = _json_text
     del_f = _json_bool_false_filter
+
+    # Parse structured intent once — used throughout this function
+    parsed = parse_intent(question)
+    tf = parsed.time_filter  # may be None if no time context in question
 
     # --- Global list/count lookups ---
     if re.search(r"\bnew leads this week\b|\blist new leads from this week\b", q):
@@ -447,7 +472,7 @@ def _rule_sql_for_query(question: str) -> Optional[str]:
             + (
                 f"AND STR_TO_DATE({created}, '%Y-%m-%dT%H:%i:%s') >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
                 if m
-                else f"AND ({created})::timestamptz >= NOW() - INTERVAL '7 days'"
+                else f"AND ({created})::timestamptz >= date_trunc('week', CURRENT_DATE)"
             )
             + " ORDER BY created_at DESC"
         )
@@ -466,6 +491,19 @@ def _rule_sql_for_query(question: str) -> Optional[str]:
                      f"AND ({created})::timestamptz < date_trunc('month', CURRENT_DATE + INTERVAL '1 month')"
             )
             + " ORDER BY created_at DESC"
+        )
+    # General "new leads" with any time context ("new leads in january", "new leads q2", etc.)
+    if re.search(r"\bnew leads?\b|\blist.*leads?\b", q) and tf and tf.start_date:
+        created = jt("createdAt")
+        if m:
+            date_filter = f"AND STR_TO_DATE({created}, '%Y-%m-%dT%H:%i:%s') BETWEEN '{tf.start_date}' AND '{tf.end_date}'"
+        else:
+            date_filter = f"AND ({created})::date BETWEEN '{tf.start_date}' AND '{tf.end_date}'"
+        return (
+            "SELECT id, "
+            f"{jt('name')} AS lead_name, {jt('email')} AS email, {jt('leadStatus')} AS lead_status, {created} AS created_at "
+            "FROM public.publicleads "
+            f"WHERE {del_f()} {date_filter} ORDER BY created_at DESC"
         )
     if re.search(r"\bconversion rate from lead to customer\b", q):
         # Business-safe proxy: won customers / total companies
@@ -553,11 +591,18 @@ def _rule_sql_for_query(question: str) -> Optional[str]:
             "FROM public.deals "
             f"WHERE {del_f()} AND {jt('stage')} = 'Closed Lost'"
         )
-    if re.search(r"\bpipeline\b.*\bstage\b|\bdeals by stage\b", q):
+    if re.search(r"\bpipeline\b.*\bstage\b|\bdeals by stage\b|\bpipeline distribution\b|\bsales pipeline\b", q):
+        # Add optional time filter on closeDate if the user specified a period
+        extra = ""
+        if tf and tf.start_date:
+            extra = f"  AND (document->>'closeDate')::date BETWEEN '{tf.start_date}' AND '{tf.end_date}'\n"
         return (
-            f"SELECT {jt('stage')} AS stage, COUNT(*) AS deal_count "
+            f"SELECT {jt('stage')} AS stage, COUNT(*) AS deal_count, "
+            f"COALESCE(SUM((document->>'grand_total_in_usd')::numeric),0) AS total_value_usd "
             "FROM public.deals "
-            f"WHERE {del_f()} GROUP BY {jt('stage')} ORDER BY deal_count DESC"
+            f"WHERE {del_f()}\n"
+            f"{extra}"
+            f"GROUP BY {jt('stage')} ORDER BY deal_count DESC"
         )
     if re.search(r"\bproposal stage\b|\bstuck in the proposal\b", q):
         return (
@@ -572,26 +617,35 @@ def _rule_sql_for_query(question: str) -> Optional[str]:
         # Business rule: revenue from invoices paid
         amount = jt("grandtotal_in_usd")
         date_col = jt("invoice_date")
-        if "last month" in q:
+        # Build date filter from parsed intent (handles "of january", "in Q2", "last month", "FY2025" etc.)
+        if tf and tf.start_date:
             if m:
-                return (
-                    f"SELECT COALESCE(SUM(CAST({amount} AS DECIMAL(18,2))),0) AS total_revenue_usd "
-                    "FROM public.invoices "
-                    f"WHERE {del_f()} AND {jt('payment_status')}='paid' "
+                date_filter = (
+                    f"AND STR_TO_DATE({date_col}, '%Y-%m-%d') BETWEEN '{tf.start_date}' AND '{tf.end_date}'"
+                )
+            else:
+                date_filter = f"AND ({date_col})::date BETWEEN '{tf.start_date}' AND '{tf.end_date}'"
+            desc = human_time_description(tf)
+        elif "last month" in q:
+            if m:
+                date_filter = (
                     f"AND STR_TO_DATE({date_col}, '%Y-%m-%d') >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01') "
                     f"AND STR_TO_DATE({date_col}, '%Y-%m-%d') < DATE_FORMAT(CURDATE(), '%Y-%m-01')"
                 )
-            return (
-                f"SELECT COALESCE(SUM(({amount})::numeric),0) AS total_revenue_usd "
-                "FROM public.invoices "
-                f"WHERE {del_f()} AND {jt('payment_status')}='paid' "
-                f"AND ({date_col})::timestamptz >= date_trunc('month', CURRENT_DATE - INTERVAL '1 month') "
-                f"AND ({date_col})::timestamptz < date_trunc('month', CURRENT_DATE)"
-            )
+            else:
+                date_filter = (
+                    f"AND ({date_col})::timestamptz >= date_trunc('month', CURRENT_DATE - INTERVAL '1 month') "
+                    f"AND ({date_col})::timestamptz < date_trunc('month', CURRENT_DATE)"
+                )
+            desc = "last month"
+        else:
+            date_filter = ""
+            desc = "all time"
         return (
             f"SELECT COALESCE(SUM(CAST({amount} AS DECIMAL(18,2))),0) AS total_revenue_usd "
             "FROM public.invoices "
-            f"WHERE {del_f()} AND {jt('payment_status')}='paid'"
+            f"WHERE {del_f()} AND {jt('payment_status')}='paid' "
+            f"{date_filter}"
         )
     if re.search(r"\bpending invoices?\b|\binvoices pending payment\b", q):
         return (
@@ -1059,21 +1113,24 @@ def _rule_sql_for_query(question: str) -> Optional[str]:
     # --- Fiscal year revenue ---
     if re.search(r"\b(total revenue.*fy2025|total revenue.*financial year|total revenue this financial year)\b", q):
         amount = jt("grandtotal_in_usd")
-        date_col = jt("invoice_date")
+        # Use intent parser's financial year dates if available
+        if tf and tf.start_date:
+            fy_start, fy_end = tf.start_date, tf.end_date
+        else:
+            fy_start, fy_end = "2024-04-01", "2025-03-31"
         if m:
             return (
                 f"SELECT COALESCE(SUM(CAST({amount} AS DECIMAL(18,2))),0) AS total_revenue_usd "
                 "FROM public.invoices "
                 f"WHERE {del_f()} AND {jt('payment_status')} = 'paid' "
-                f"AND STR_TO_DATE({date_col}, '%Y-%m-%d') >= '2024-04-01' "
-                f"AND STR_TO_DATE({date_col}, '%Y-%m-%d') < '2025-04-01'"
+                f"AND STR_TO_DATE({jt('invoice_date')}, '%Y-%m-%d') >= '{fy_start}' "
+                f"AND STR_TO_DATE({jt('invoice_date')}, '%Y-%m-%d') < '{fy_end}'"
             )
         return (
             f"SELECT COALESCE(SUM(({amount})::numeric),0) AS total_revenue_usd "
             "FROM public.invoices "
             f"WHERE {del_f()} AND {jt('payment_status')} = 'paid' "
-            "AND (document->>'invoice_date')::timestamptz >= '2024-04-01' "
-            "AND (document->>'invoice_date')::timestamptz < '2025-04-01'"
+            f"AND (document->>'invoice_date')::date BETWEEN '{fy_start}' AND '{fy_end}'"
         )
 
     # --- Lost deals ---
@@ -1590,6 +1647,9 @@ def chat(
     allow_data = allow_llm_to_see_data and _env_bool("ALLOW_LLM_TO_SEE_DATA", True)
     execute_sql = _env_bool("EXECUTE_GENERATED_SQL", _sql_output_dialect().lower() in {"postgresql", "postgres", "sql"})
 
+    # Parse NLU intent once — used for enriched LLM prompt and time-aware SQL
+    _parsed_intent = parse_intent(q)
+
     last_exc: str | None = None
     sql: Optional[str] = _rule_sql_for_query(q)
     df: Optional[pd.DataFrame] = None
@@ -1651,7 +1711,11 @@ def chat(
             )
         try:
             if attempt == 0:
-                question_for_llm = f"{q}\n\n{_dialect_instruction()}"
+                # Use NLU-enriched question — gives LLM explicit time period / status context
+                question_for_llm = (
+                    (_parsed_intent.enriched_question or q)
+                    + f"\n\n{_dialect_instruction()}"
+                )
             else:
                 question_for_llm = (
                     f"{q}\n\n{_dialect_instruction()}\n\n"
